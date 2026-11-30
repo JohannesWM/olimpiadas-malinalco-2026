@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: "Outfit", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-verde: #006847;
+  --color-verde-dark: #003B28;
+  --color-rojo: #CE1126;
+  --color-papel: #F7F4EC;
+  --color-papel-alt: #EFEAD9;
+  --color-oro: #A87917;
+  --color-plata: #5F6E6A;
+  --color-bronce: #A4522A;
+  --color-tinta: #161B18;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #F7F4EC;
+  color: #161B18;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Authentic Mexico '68 5-line parallel track texture */
+.mexico68-stripes {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(0, 104, 71, 0.045) 0px,
+    rgba(0, 104, 71, 0.045) 2px,
+    transparent 2px,
+    transparent 6px
+  );
+}
+
+.mexico68-track-crimson {
+  background-image: repeating-linear-gradient(
+    180deg,
+    #CE1126 0px,
+    #CE1126 1.5px,
+    transparent 1.5px,
+    transparent 3.5px
+  );
+}
+
+.mexico68-track-green {
+  background-image: repeating-linear-gradient(
+    180deg,
+    #006847 0px,
+    #006847 1.5px,
+    transparent 1.5px,
+    transparent 3.5px
+  );
+}
