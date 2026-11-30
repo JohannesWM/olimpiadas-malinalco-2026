@@ -7,4 +7,6 @@ data/
 .env.*.local
 .DS_Store
 *.tsbuildinfo
-.vercel/
+.vercel
+.env*
+!.env.example
