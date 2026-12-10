@@ -64,6 +64,11 @@ export function OlympicsApp({
         const updatedSelf =
           next.participants.find((p) => p.id === user.userId) ?? null;
         setParticipant(updatedSelf);
+        if (!updatedSelf) {
+          setUser(null);
+        } else if (updatedSelf.name !== user.name) {
+          setUser({ ...user, name: updatedSelf.name });
+        }
       }
     } catch {
       // Ignore transient network failures during polling

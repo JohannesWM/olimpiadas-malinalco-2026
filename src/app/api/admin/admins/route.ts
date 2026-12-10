@@ -45,6 +45,9 @@ export async function POST(request: Request) {
       if (db.admins.some((a) => a.normalizedName === normalized)) {
         return { err: "Ya existe un administrador con ese nombre." };
       }
+      if (db.participants.some((p) => p.normalizedName === normalized)) {
+        return { err: "Ya existe un participante con ese nombre." };
+      }
       const created = {
         id: `admin-${crypto.randomUUID().slice(0, 8)}`,
         name: name.trim(),

@@ -41,6 +41,9 @@ export async function PATCH(
       if (!target) return { err: "Participante no encontrado.", status: 404 };
 
       const data = parsed.data;
+      const previousDelegationId = target.delegationId;
+      const previousName = target.name;
+
       if (data.name !== undefined && session.role === "admin") {
         const nextNormalized = normalizeName(data.name);
         if (db.admins.some((a) => a.normalizedName === nextNormalized)) {
@@ -62,26 +65,57 @@ export async function PATCH(
         target.name = data.name;
         target.normalizedName = nextNormalized;
       }
+
       if (data.delegationId !== undefined) {
         if (
           data.delegationId === null ||
           db.delegations.some((d) => d.id === data.delegationId)
         ) {
+          if (data.delegationId !== previousDelegationId && previousDelegationId) {
+            const prevDel = db.delegations.find((d) => d.id === previousDelegationId);
+            if (prevDel && prevDel.captainName === previousName) {
+              prevDel.captainName = "Por sortear (Draft)";
+            }
+            if (target.isCaptain && data.isCaptain !== true) {
+              target.isCaptain = false;
+            }
+          }
           target.delegationId = data.delegationId;
         }
       }
+
       if (data.ageGroup !== undefined) {
         target.ageGroup = data.ageGroup;
       }
+
       if (data.isCaptain !== undefined && session.role === "admin") {
         target.isCaptain = data.isCaptain;
-        if (data.isCaptain && target.delegationId) {
+        if (target.delegationId) {
           const del = db.delegations.find((d) => d.id === target.delegationId);
-          if (del) {
-            del.captainName = target.name;
+          if (data.isCaptain) {
+            for (const other of db.participants) {
+              if (other.id !== target.id && other.delegationId === target.delegationId) {
+                other.isCaptain = false;
+              }
+            }
+            if (del) {
+              del.captainName = target.name;
+            }
+          } else if (del && (del.captainName === target.name || del.captainName === previousName)) {
+            del.captainName = "Por sortear (Draft)";
           }
         }
+      } else if (
+        data.name !== undefined &&
+        target.isCaptain &&
+        target.delegationId
+      ) {
+        const del = db.delegations.find((d) => d.id === target.delegationId);
+        if (del && del.captainName === previousName) {
+          del.captainName = target.name;
+        }
       }
+
       if (data.disciplineIds !== undefined) {
         const validIds = new Set(db.disciplines.map((d) => d.id));
         target.disciplineIds = Array.from(
@@ -119,7 +153,13 @@ export async function DELETE(
   const removed = await mutateDatabase((db) => {
     const idx = db.participants.findIndex((p) => p.id === id);
     if (idx === -1) return false;
-    db.participants.splice(idx, 1);
+    const [target] = db.participants.splice(idx, 1);
+    if (target.isCaptain && target.delegationId) {
+      const del = db.delegations.find((d) => d.id === target.delegationId);
+      if (del && del.captainName === target.name) {
+        del.captainName = "Por sortear (Draft)";
+      }
+    }
     return true;
   });
 

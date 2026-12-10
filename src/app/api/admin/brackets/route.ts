@@ -26,32 +26,43 @@ export async function POST(request: Request) {
     }
 
     const { disciplineId, shuffle } = parsed.data;
-    const result = await mutateDatabase<{ bracket?: DisciplineBracket; err?: string }>(
-      (db) => {
-        const disc = db.disciplines.find((d) => d.id === disciplineId);
-        if (!disc) return { err: "Disciplina no encontrada." };
-
-        const matches = generateElevenTeamBracket(
-          disciplineId,
-          db.delegations.map((d) => d.id),
-          shuffle
-        );
-        const bracket: DisciplineBracket = {
-          disciplineId,
-          updatedAt: new Date().toISOString(),
-          matches,
+    const result = await mutateDatabase<{
+      bracket?: DisciplineBracket;
+      err?: string;
+      status?: number;
+    }>((db) => {
+      const disc = db.disciplines.find((d) => d.id === disciplineId);
+      if (!disc) return { err: "Disciplina no encontrada.", status: 404 };
+      if (!disc.hasBracket) {
+        return {
+          err: "Esta disciplina no utiliza cuadro de eliminación directa.",
+          status: 400,
         };
-
-        const idx = db.brackets.findIndex((b) => b.disciplineId === disciplineId);
-        if (idx >= 0) db.brackets[idx] = bracket;
-        else db.brackets.push(bracket);
-
-        return { bracket };
       }
-    );
+
+      const matches = generateElevenTeamBracket(
+        disciplineId,
+        db.delegations.map((d) => d.id),
+        shuffle
+      );
+      const bracket: DisciplineBracket = {
+        disciplineId,
+        updatedAt: new Date().toISOString(),
+        matches,
+      };
+
+      const idx = db.brackets.findIndex((b) => b.disciplineId === disciplineId);
+      if (idx >= 0) db.brackets[idx] = bracket;
+      else db.brackets.push(bracket);
+
+      return { bracket };
+    });
 
     if (result.err) {
-      return NextResponse.json({ error: result.err }, { status: 404 });
+      return NextResponse.json(
+        { error: result.err },
+        { status: result.status ?? 404 }
+      );
     }
     return NextResponse.json({ bracket: result.bracket }, { status: 201 });
   } catch {

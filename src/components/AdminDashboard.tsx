@@ -263,7 +263,10 @@ export function AdminDashboard({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     });
-    if (!res.ok) return fail("Error al actualizar participante.");
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return fail(data.error || "Error al actualizar participante.");
+    }
     await refreshState();
     notify("Participante actualizado.");
   }

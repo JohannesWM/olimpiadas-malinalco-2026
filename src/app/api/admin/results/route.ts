@@ -27,9 +27,13 @@ export async function POST(request: Request) {
       const delegation = db.delegations.find((d) => d.id === data.delegationId);
       if (!delegation) return { err: "Delegación no encontrada." };
 
-      // Resolve participant names from IDs if provided
-      const participantIds = data.participantIds.filter((pid) =>
-        db.participants.some((p) => p.id === pid)
+      // Resolve participant names from IDs if provided (deduplicated)
+      const participantIds = Array.from(
+        new Set(
+          data.participantIds.filter((pid) =>
+            db.participants.some((p) => p.id === pid)
+          )
+        )
       );
       const resolvedNames =
         data.participantNames.length > 0

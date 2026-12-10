@@ -270,7 +270,7 @@ describe("API integration flow", () => {
     expect(badWinnerRes.status).toBe(400);
 
     // 9. Admin cannot rename a participant to collide with an admin name
-    const { PATCH: patchParticipant } = await import(
+    const { PATCH: patchParticipant, DELETE: deleteParticipant } = await import(
       "@/app/api/participants/[id]/route"
     );
     const existingParticipant = afterState.participants[0];
@@ -283,5 +283,93 @@ describe("API integration flow", () => {
       { params: Promise.resolve({ id: existingParticipant.id }) }
     );
     expect(collideRes.status).toBe(409);
+
+    // 10. Creating an admin with an existing participant name -> 409
+    const adminCollideRes = await createAdmin(
+      new Request("http://localhost/api/admin/admins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Matias",
+          password: "Malinalco2026!Secure",
+        }),
+      })
+    );
+    expect(adminCollideRes.status).toBe(409);
+
+    // 11. Awarding a medal with duplicate participantIds deduplicates recipients & MXN
+    const dupAwardRes = await awardMedal(
+      new Request("http://localhost/api/admin/results", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          disciplineId: "100-metros",
+          delegationId: "del-02",
+          medal: "gold",
+          participantIds: [existingParticipant.id, existingParticipant.id],
+        }),
+      })
+    );
+    expect(dupAwardRes.status).toBe(201);
+    const dupAwardData = await dupAwardRes.json();
+    expect(dupAwardData.award.participantIds).toEqual([existingParticipant.id]);
+    const afterDupState = await (await getState()).json();
+    const del02Row = afterDupState.standings.find(
+      (s: { delegation: { id: string } }) => s.delegation.id === "del-02"
+    );
+    expect(del02Row.prizeMxn).toBe(100);
+
+    // 12. Generating a bracket for a non-bracket discipline -> 400
+    const nonBracketRes = await genBracket(
+      new Request("http://localhost/api/admin/brackets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disciplineId: "carrera-3km", shuffle: true }),
+      })
+    );
+    expect(nonBracketRes.status).toBe(400);
+
+    // 13. Captaincy single-captain & reset invariants on delegation
+    const pA = afterState.participants[0];
+    const pB = afterState.participants[1];
+    await patchParticipant(
+      new Request(`http://localhost/api/participants/${pA.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delegationId: "del-03", isCaptain: true }),
+      }),
+      { params: Promise.resolve({ id: pA.id }) }
+    );
+    await patchParticipant(
+      new Request(`http://localhost/api/participants/${pB.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delegationId: "del-03", isCaptain: true }),
+      }),
+      { params: Promise.resolve({ id: pB.id }) }
+    );
+    let capState = await (await getState()).json();
+    expect(
+      capState.participants.find((p: { id: string }) => p.id === pA.id).isCaptain
+    ).toBe(false);
+    expect(
+      capState.participants.find((p: { id: string }) => p.id === pB.id).isCaptain
+    ).toBe(true);
+    expect(
+      capState.delegations.find((d: { id: string }) => d.id === "del-03")
+        .captainName
+    ).toBe(pB.name);
+
+    await deleteParticipant(
+      new Request(`http://localhost/api/participants/${pB.id}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: pB.id }) }
+    );
+    capState = await (await getState()).json();
+    expect(
+      capState.delegations.find((d: { id: string }) => d.id === "del-03")
+        .captainName
+    ).toBe("Por sortear (Draft)");
   });
 });
