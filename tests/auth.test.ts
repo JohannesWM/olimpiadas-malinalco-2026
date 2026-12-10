@@ -88,4 +88,32 @@ describe("auth utilities", () => {
     expect(verifyPassword("Administrator101!@#", johannes!.passwordHash)).toBe(true);
     expect(verifyPassword("Administrator101!@#", luis!.passwordHash)).toBe(true);
   });
+
+  it("seeds all 60 confirmed participants including Matias without name collisions", () => {
+    const db = createInitialDatabase();
+    expect(db.participants).toHaveLength(60);
+
+    const names = db.participants.map((p) => p.name);
+    expect(names).toContain("Matias");
+    expect(names).toContain("Conchita");
+    expect(names).toContain("Griselda");
+    expect(names).toContain("Fa");
+    expect(names).toContain("Juan - Chano");
+    expect(names).toContain("Paloma");
+    expect(names).toContain("Eduardo");
+    expect(names).toContain("Hector");
+    expect(names).toContain("Paulina 1");
+    expect(names).toContain("Paulina 2");
+    expect(names).toContain("Luis 1");
+    expect(names).toContain("Luis 2");
+
+    const normalizedParticipants = new Set(
+      db.participants.map((p) => p.normalizedName)
+    );
+    expect(normalizedParticipants.size).toBe(60);
+
+    for (const admin of db.admins) {
+      expect(normalizedParticipants.has(admin.normalizedName)).toBe(false);
+    }
+  });
 });

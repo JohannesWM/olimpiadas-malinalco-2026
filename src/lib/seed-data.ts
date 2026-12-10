@@ -2,6 +2,7 @@ import { hashPassword, normalizeName } from "./auth";
 import {
   DEFAULT_DELEGATIONS,
   DEFAULT_DISCIPLINES,
+  DEFAULT_PARTICIPANT_NAMES,
   DEFAULT_SCHEDULE,
 } from "./constants";
 import type { OlympicsDatabase } from "./types";
@@ -9,6 +10,7 @@ import type { OlympicsDatabase } from "./types";
 export {
   DEFAULT_DELEGATIONS,
   DEFAULT_DISCIPLINES,
+  DEFAULT_PARTICIPANT_NAMES,
   DEFAULT_SCHEDULE,
   DRAFT_RULES,
   ORGANIZATION_CHECKLIST,
@@ -23,7 +25,16 @@ export function createInitialDatabase(): OlympicsDatabase {
     liveHeadline:
       "¡Bienvenidos a las I Olimpiadas Familiares Malinalco 2026! Regístrate con tu nombre para sumarte a tu delegación.",
     delegations: structuredClone(DEFAULT_DELEGATIONS),
-    participants: [],
+    participants: DEFAULT_PARTICIPANT_NAMES.map((name, index) => ({
+      id: `part-${String(index + 1).padStart(2, "0")}`,
+      name,
+      normalizedName: normalizeName(name),
+      delegationId: null,
+      ageGroup: "adulto",
+      isCaptain: false,
+      disciplineIds: [],
+      createdAt: now,
+    })),
     admins: [
       {
         id: "admin-johannes-w",

@@ -15,6 +15,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   delegations: Delegation[];
+  participants?: Participant[];
   onAuthenticated: (user: AuthUser, participant: Participant | null) => void;
   defaultTab?: "participant" | "admin";
 }
@@ -23,6 +24,7 @@ export function AuthModal({
   isOpen,
   onClose,
   delegations,
+  participants = [],
   onAuthenticated,
   defaultTab = "participant",
 }: AuthModalProps) {
@@ -203,12 +205,20 @@ export function AuthModal({
                   required
                   minLength={2}
                   maxLength={60}
+                  list="confirmed-participants-list"
                   value={participantName}
                   onChange={(e) => setParticipantName(e.target.value)}
-                  placeholder="Ej. Sofía Arias, Mateo Salazar..."
-                  className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none transition focus:border-[#D94E28] focus:ring-2 focus:ring-[#D94E28]/20"
+                  placeholder="Ej. Matias, Sofía Arias..."
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none transition focus:border-[#006847] focus:ring-2 focus:ring-[#006847]/20"
                   autoFocus
                 />
+                {participants.length > 0 && (
+                  <datalist id="confirmed-participants-list">
+                    {participants.map((p) => (
+                      <option key={p.id} value={p.name} />
+                    ))}
+                  </datalist>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

@@ -436,6 +436,7 @@ export function OlympicsApp({
         isOpen={authOpen}
         onClose={() => setAuthOpen(false)}
         delegations={state.delegations}
+        participants={state.participants}
         defaultTab={authTab}
         onAuthenticated={(newUser, newParticipant) => {
           setUser(newUser);
