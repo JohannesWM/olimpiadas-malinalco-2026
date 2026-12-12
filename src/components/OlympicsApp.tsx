@@ -364,6 +364,10 @@ export function OlympicsApp({
 
           {activeTab === "como-funciona" && (
             <InfoGuideView
+              schedule={state.schedule}
+              disciplines={state.disciplines}
+              participantCount={state.summary.totalParticipants}
+              delegationCount={state.summary.totalDelegations}
               onOpenAuth={
                 !user
                   ? () => {

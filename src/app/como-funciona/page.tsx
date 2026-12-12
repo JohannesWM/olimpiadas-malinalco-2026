@@ -2,8 +2,12 @@ import Link from "next/link";
 import { ArrowLeft, Shield, Tv } from "lucide-react";
 import { InfoGuideView } from "@/components/InfoGuideView";
 import { MalinalcoEmblem, Mexico68TrackRule } from "@/components/Mexico68Brand";
+import { getPublicOlympicsState } from "@/lib/store";
 
-export default function ComoFuncionaPage() {
+export const dynamic = "force-dynamic";
+
+export default async function ComoFuncionaPage() {
+  const state = await getPublicOlympicsState();
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F4EC] text-[#161B18]">
       <header className="sticky top-0 z-40 border-b border-[#DED6C5] bg-[#F7F4EC]/95 backdrop-blur-md">
@@ -65,7 +69,12 @@ export default function ComoFuncionaPage() {
           </p>
         </div>
 
-        <InfoGuideView />
+        <InfoGuideView
+          schedule={state.schedule}
+          disciplines={state.disciplines}
+          participantCount={state.summary.totalParticipants}
+          delegationCount={state.summary.totalDelegations}
+        />
       </main>
 
       <footer className="mt-10 bg-[#006847] text-[#F7F4EC]">
