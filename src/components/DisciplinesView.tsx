@@ -211,49 +211,64 @@ export function DisciplinesView({
                     </button>
 
                     {isExtraOpen && bracket && (
-                      <div className="mt-3 space-y-2 rounded-xl border border-[#E8DFD1] bg-[#FAF6EF]/60 p-3">
-                        {bracket.matches.map((m) => {
-                          const delA = m.delegationAId
-                            ? delegationMap.get(m.delegationAId)
-                            : null;
-                          const delB = m.delegationBId
-                            ? delegationMap.get(m.delegationBId)
-                            : null;
-                          return (
-                            <div
-                              key={m.id}
-                              className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs border border-[#F0E9DD]"
-                            >
-                              <span className="w-20 shrink-0 text-[10px] font-bold uppercase text-stone-400">
-                                {ROUND_LABELS[m.round]} #{m.matchNumber}
-                                {m.court ? ` · ${m.court}` : ""}
-                              </span>
-                              <div className="flex-1 text-right sm:text-left">
-                                <span
-                                  className={
-                                    m.winnerId && m.winnerId === m.delegationAId
-                                      ? "font-bold text-[#1E7F5C]"
-                                      : "text-stone-700"
-                                  }
-                                >
-                                  {delA ? `${delA.flagEmoji} ${delA.shortName}` : "TBD"}
-                                </span>
-                                <span className="mx-1.5 font-mono text-stone-400">
-                                  {m.scoreA || "-"} : {m.scoreB || "-"}
-                                </span>
-                                <span
-                                  className={
-                                    m.winnerId && m.winnerId === m.delegationBId
-                                      ? "font-bold text-[#1E7F5C]"
-                                      : "text-stone-700"
-                                  }
-                                >
-                                  {delB ? `${delB.flagEmoji} ${delB.shortName}` : "TBD"}
-                                </span>
+                      <div className="mt-3 space-y-3 rounded-xl border border-[#DED6C5] bg-[#F7F4EC]/70 p-3">
+                        {(["prelim", "quarter", "semi", "bronze", "final"] as const).map(
+                          (roundKey) => {
+                            const roundMatches = bracket.matches.filter(
+                              (m) => m.round === roundKey
+                            );
+                            if (roundMatches.length === 0) return null;
+                            return (
+                              <div key={roundKey} className="space-y-1.5">
+                                <p className="font-display text-[10px] font-extrabold uppercase tracking-wider text-[#CE1126]">
+                                  {ROUND_LABELS[roundKey]}
+                                </p>
+                                {roundMatches.map((m) => {
+                                  const delA = m.delegationAId
+                                    ? delegationMap.get(m.delegationAId)
+                                    : null;
+                                  const delB = m.delegationBId
+                                    ? delegationMap.get(m.delegationBId)
+                                    : null;
+                                  return (
+                                    <div
+                                      key={m.id}
+                                      className="flex items-center justify-between gap-2 rounded-lg border border-[#EFEAD9] bg-white px-2.5 py-1.5 text-xs"
+                                    >
+                                      <span className="w-20 shrink-0 text-[10px] font-bold uppercase text-[#565F59]">
+                                        #{m.matchNumber}
+                                        {m.court ? ` · ${m.court}` : ""}
+                                      </span>
+                                      <div className="flex-1 text-right sm:text-left">
+                                        <span
+                                          className={
+                                            m.winnerId && m.winnerId === m.delegationAId
+                                              ? "font-bold text-[#006847]"
+                                              : "text-[#161B18]"
+                                          }
+                                        >
+                                          {delA ? `${delA.flagEmoji} ${delA.shortName}` : "TBD"}
+                                        </span>
+                                        <span className="mx-1.5 font-mono text-[#565F59]">
+                                          {m.scoreA || "-"} : {m.scoreB || "-"}
+                                        </span>
+                                        <span
+                                          className={
+                                            m.winnerId && m.winnerId === m.delegationBId
+                                              ? "font-bold text-[#006847]"
+                                              : "text-[#161B18]"
+                                          }
+                                        >
+                                          {delB ? `${delB.flagEmoji} ${delB.shortName}` : "TBD"}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          }
+                        )}
                       </div>
                     )}
 

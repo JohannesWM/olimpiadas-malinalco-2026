@@ -25,7 +25,7 @@ export interface Delegation {
   paliacateName: string;
   flagEmoji: string;
   captainName: string;
-  capacity: 5 | 6; // 9 equipos de 5 + 2 equipos de 6
+  capacity: number; // Flexible team size (e.g. 5, 6, 7)
   motto?: string;
 }
 
@@ -102,6 +102,10 @@ export interface BracketMatch {
   scoreB: string;
   winnerId: string | null;
   court?: string; // e.g. "Cancha 1" / "Cancha 2" for Pádel
+  nextMatchId?: string;
+  nextSlot?: "A" | "B";
+  loserNextMatchId?: string;
+  loserNextSlot?: "A" | "B";
 }
 
 export interface DisciplineBracket {

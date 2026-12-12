@@ -5,6 +5,7 @@ import {
   computeJudgeRankings,
   computeParticipantStandings,
   generateElevenTeamBracket,
+  generateKnockoutBracket,
   propagateBracketWinners,
 } from "@/lib/standings";
 import type { JudgeScore, MedalAward, Participant } from "@/lib/types";
@@ -306,5 +307,63 @@ describe("standings and Olympic rules", () => {
     expect(matches[3].delegationBId).toBe("del-02");
     expect(matches[3].winnerId).toBeNull();
     expect(matches[7].delegationAId).toBeNull();
+  });
+
+  it("supports universal 8-team, 6-team, and 4-team knockout brackets with bronze and stale-winner clearing", () => {
+    // 8 teams: 0 prelims, 4 quarters, 2 semis, 1 bronze, 1 final (8 matches total)
+    const eightIds = DEFAULT_DELEGATIONS.slice(0, 8).map((d) => d.id);
+    let eight = generateKnockoutBracket("futbol", eightIds, false);
+    expect(eight).toHaveLength(8);
+    expect(eight.filter((m) => m.round === "prelim")).toHaveLength(0);
+    expect(eight.filter((m) => m.round === "quarter")).toHaveLength(4);
+    expect(eight.filter((m) => m.round === "semi")).toHaveLength(2);
+    expect(eight.filter((m) => m.round === "bronze")).toHaveLength(1);
+    expect(eight.filter((m) => m.round === "final")).toHaveLength(1);
+
+    // Advance Q1 & Q2 -> S1, Q3 & Q4 -> S2
+    eight[0].winnerId = eight[0].delegationAId;
+    eight[1].winnerId = eight[1].delegationAId;
+    eight[2].winnerId = eight[2].delegationAId;
+    eight[3].winnerId = eight[3].delegationAId;
+    eight = propagateBracketWinners(eight);
+
+    const s1 = eight[4];
+    const s2 = eight[5];
+    expect(s1.delegationAId).toBe(eight[0].winnerId);
+    expect(s1.delegationBId).toBe(eight[1].winnerId);
+    s1.winnerId = s1.delegationAId;
+    s2.winnerId = s2.delegationBId;
+    eight = propagateBracketWinners(eight);
+
+    const bronze = eight[6];
+    const finalMatch = eight[7];
+    expect(bronze.delegationAId).toBe(s1.delegationBId);
+    expect(bronze.delegationBId).toBe(s2.delegationAId);
+    expect(finalMatch.delegationAId).toBe(s1.winnerId);
+    expect(finalMatch.delegationBId).toBe(s2.winnerId);
+
+    // Flip Q1 winner -> S1 winner cleared -> Bronze & Final cleared
+    eight[0].winnerId = eight[0].delegationBId;
+    eight = propagateBracketWinners(eight);
+    expect(eight[4].winnerId).toBeNull();
+    expect(eight[6].delegationAId).toBeNull();
+    expect(eight[7].delegationAId).toBeNull();
+
+    // 6 teams: 2 prelims + 2 semis + 1 bronze + 1 final = 6 matches
+    const sixIds = DEFAULT_DELEGATIONS.slice(0, 6).map((d) => d.id);
+    const six = generateKnockoutBracket("dardos", sixIds, false);
+    expect(six).toHaveLength(6);
+    expect(six.filter((m) => m.round === "prelim")).toHaveLength(2);
+    expect(six.filter((m) => m.round === "semi")).toHaveLength(2);
+    expect(six.filter((m) => m.round === "bronze")).toHaveLength(1);
+    expect(six.filter((m) => m.round === "final")).toHaveLength(1);
+
+    // 4 teams: 2 semis + 1 bronze + 1 final = 4 matches
+    const fourIds = DEFAULT_DELEGATIONS.slice(0, 4).map((d) => d.id);
+    const four = generateKnockoutBracket("ping-pong", fourIds, false);
+    expect(four).toHaveLength(4);
+    expect(four.filter((m) => m.round === "semi")).toHaveLength(2);
+    expect(four.filter((m) => m.round === "bronze")).toHaveLength(1);
+    expect(four.filter((m) => m.round === "final")).toHaveLength(1);
   });
 });

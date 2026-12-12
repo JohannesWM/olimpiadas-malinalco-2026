@@ -371,5 +371,110 @@ describe("API integration flow", () => {
       capState.delegations.find((d: { id: string }) => d.id === "del-03")
         .captainName
     ).toBe("Por sortear (Draft)");
+
+    // 14. Admin can create & delete delegations, create participants & auto-assign, build 8-team brackets, and manage admins safely
+    const {
+      POST: createDelegation,
+      DELETE: deleteDelegation,
+    } = await import("@/app/api/admin/delegations/route");
+    const {
+      POST: adminCreateParticipant,
+      PATCH: adminBulkParticipants,
+    } = await import("@/app/api/admin/participants/route");
+    const { DELETE: deleteBracket } = await import(
+      "@/app/api/admin/brackets/route"
+    );
+    const { DELETE: deleteAdmin } = await import(
+      "@/app/api/admin/admins/route"
+    );
+
+    const newDelRes = await createDelegation(
+      new Request("http://localhost/api/admin/delegations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Colibríes Dorados",
+          shortName: "COL",
+          color: "#006847",
+          paliacateName: "Verde Esmeralda",
+          flagEmoji: "🐦",
+          capacity: 7,
+        }),
+      })
+    );
+    expect(newDelRes.status).toBe(201);
+    const newDelData = await newDelRes.json();
+
+    const adminAddPartRes = await adminCreateParticipant(
+      new Request("http://localhost/api/admin/participants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Nuevo Jugador Admin",
+          ageGroup: "nino",
+        }),
+      })
+    );
+    expect(adminAddPartRes.status).toBe(201);
+
+    const autoAssignRes = await adminBulkParticipants(
+      new Request("http://localhost/api/admin/participants", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "auto-assign" }),
+      })
+    );
+    expect(autoAssignRes.status).toBe(200);
+    const autoData = await autoAssignRes.json();
+    expect(autoData.assignedCount).toBeGreaterThan(0);
+
+    // Custom 8-team bracket + delete bracket
+    const eightBracketRes = await genBracket(
+      new Request("http://localhost/api/admin/brackets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          disciplineId: "dardos",
+          delegationIds: capState.delegations.slice(0, 8).map((d: { id: string }) => d.id),
+          shuffle: false,
+        }),
+      })
+    );
+    expect(eightBracketRes.status).toBe(201);
+    const eightBracketData = await eightBracketRes.json();
+    expect(eightBracketData.bracket.matches).toHaveLength(8);
+
+    const delBracketRes = await deleteBracket(
+      new Request("http://localhost/api/admin/brackets?disciplineId=dardos", {
+        method: "DELETE",
+      })
+    );
+    expect(delBracketRes.status).toBe(200);
+
+    const delDelegationRes = await deleteDelegation(
+      new Request(
+        `http://localhost/api/admin/delegations?id=${newDelData.delegation.id}`,
+        { method: "DELETE" }
+      )
+    );
+    expect(delDelegationRes.status).toBe(200);
+
+    // Self-delete admin -> 400; deleting another admin -> 200
+    const selfDelAdminRes = await deleteAdmin(
+      new Request(
+        `http://localhost/api/admin/admins?id=${loginData.user.userId}`,
+        { method: "DELETE" }
+      )
+    );
+    expect(selfDelAdminRes.status).toBe(400);
+
+    const createdAdminId = (await newAdminRes.json()).admin.id;
+    const otherDelAdminRes = await deleteAdmin(
+      new Request(
+        `http://localhost/api/admin/admins?id=${createdAdminId}`,
+        { method: "DELETE" }
+      )
+    );
+    expect(otherDelAdminRes.status).toBe(200);
   });
 });

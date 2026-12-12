@@ -8,12 +8,12 @@ import {
   Bell,
   Calendar,
   Check,
+  Download,
   Flag,
   GitBranch,
   LogOut,
   Plus,
   Shield,
-  Shuffle,
   Star,
   Trash2,
   Tv,
@@ -27,7 +27,9 @@ import type {
   ScheduleStatus,
 } from "@/lib/types";
 import type { AuthUser } from "./AuthModal";
-import { MalinalcoEmblem, Mexico68TrackRule } from "./Mexico68Brand";
+import { MalinalcoEmblem, MedalDot, Mexico68TrackRule } from "./Mexico68Brand";
+import { BracketAdminPanel } from "./admin/BracketAdminPanel";
+import { ParticipantsAdminPanel } from "./admin/ParticipantsAdminPanel";
 
 type AdminTab =
   | "medals"
@@ -42,14 +44,6 @@ interface AdminDashboardProps {
   initialState: PublicOlympicsState;
   initialAdmin: AuthUser | null;
 }
-
-const ROUND_LABELS: Record<string, string> = {
-  prelim: "Preliminar",
-  quarter: "Cuartos",
-  semi: "Semifinal",
-  bronze: "Partido Bronce",
-  final: "Gran Final",
-};
 
 export function AdminDashboard({
   initialState,
@@ -81,8 +75,14 @@ export function AdminDashboard({
   // Live headline state
   const [headline, setHeadline] = useState(initialState.liveHeadline);
 
-  // Bracket state
-  const [bracketDiscId, setBracketDiscId] = useState("futbol");
+  // New delegation form state
+  const [showNewDelForm, setShowNewDelForm] = useState(false);
+  const [newDelName, setNewDelName] = useState("");
+  const [newDelShort, setNewDelShort] = useState("");
+  const [newDelColor, setNewDelColor] = useState("#006847");
+  const [newDelPaliacate, setNewDelPaliacate] = useState("");
+  const [newDelFlag, setNewDelFlag] = useState("🇲🇽");
+  const [newDelCap, setNewDelCap] = useState(5);
 
   // Judge form state
   const [judgeDiscId, setJudgeDiscId] = useState<"clavados" | "batalla-de-baile">(
@@ -229,15 +229,49 @@ export function AdminDashboard({
     notify("Estado del programa actualizado.");
   }
 
-  async function handleScheduleNote(id: string, liveNote: string) {
+  async function handleScheduleField(
+    id: string,
+    patch: { liveNote?: string; time?: string; location?: string }
+  ) {
     const res = await fetch("/api/admin/schedule", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, liveNote }),
+      body: JSON.stringify({ id, ...patch }),
     });
-    if (!res.ok) return fail("No se pudo guardar la nota.");
+    if (!res.ok) return fail("No se pudo guardar el cambio del programa.");
     await refreshState();
-    notify("Nota en vivo guardada.");
+    notify("Programa actualizado.");
+  }
+
+  async function handleCreateDelegation(e: React.FormEvent) {
+    e.preventDefault();
+    if (busyAction) return;
+    setBusyAction("new-del");
+    try {
+      const res = await fetch("/api/admin/delegations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newDelName,
+          shortName: newDelShort,
+          color: newDelColor,
+          paliacateName: newDelPaliacate,
+          flagEmoji: newDelFlag,
+          capacity: Number(newDelCap),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return fail(data.error || "No se pudo crear la delegación.");
+      setNewDelName("");
+      setNewDelShort("");
+      setNewDelPaliacate("");
+      setNewDelCap(5);
+      setShowNewDelForm(false);
+      await refreshState();
+      notify(`Delegación "${data.delegation.name}" creada.`);
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handleUpdateDelegation(del: Delegation) {
@@ -252,6 +286,68 @@ export function AdminDashboard({
     }
     await refreshState();
     notify(`Delegación "${del.name}" actualizada.`);
+  }
+
+  async function handleDeleteDelegation(id: string, name: string) {
+    if (
+      !window.confirm(
+        `¿Eliminar la delegación "${name}"? Sus integrantes pasarán a "Sin delegación".`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(
+      `/api/admin/delegations?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return fail(data.error || "No se pudo eliminar la delegación.");
+    await refreshState();
+    notify(`Delegación "${name}" eliminada.`);
+  }
+
+  async function handleCreateParticipant(payload: {
+    name: string;
+    ageGroup: "adulto" | "nino";
+    delegationId: string | null;
+  }): Promise<boolean> {
+    if (busyAction) return false;
+    setBusyAction("new-part");
+    try {
+      const res = await fetch("/api/admin/participants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        fail(data.error || "No se pudo crear el participante.");
+        return false;
+      }
+      await refreshState();
+      notify(`Participante "${data.participant.name}" agregado.`);
+      return true;
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleAutoAssignDraft() {
+    if (busyAction) return;
+    setBusyAction("auto-assign");
+    try {
+      const res = await fetch("/api/admin/participants", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "auto-assign" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return fail(data.error || "Error en auto-asignación.");
+      await refreshState();
+      notify(`${data.assignedCount} participantes asignados equilibradamente.`);
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handleUpdateParticipant(
@@ -278,18 +374,38 @@ export function AdminDashboard({
     notify("Participante eliminado.");
   }
 
-  async function handleGenerateBracket() {
+  async function handleGenerateBracket(
+    disciplineId: string,
+    delegationIds: string[]
+  ) {
     if (busyAction) return;
     setBusyAction("bracket");
     try {
       const res = await fetch("/api/admin/brackets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ disciplineId: bracketDiscId, shuffle: true }),
+        body: JSON.stringify({ disciplineId, delegationIds, shuffle: true }),
       });
-      if (!res.ok) return fail("No se pudo generar el cuadro.");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return fail(data.error || "No se pudo generar el cuadro.");
       await refreshState();
-      notify("Cuadro sorteado (3 preliminares + 5 pases directos).");
+      notify(`Cuadro sorteado para ${delegationIds.length} equipos.`);
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDeleteBracket(disciplineId: string) {
+    if (busyAction) return;
+    setBusyAction("del-bracket");
+    try {
+      const res = await fetch(
+        `/api/admin/brackets?disciplineId=${encodeURIComponent(disciplineId)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) return fail("No se pudo borrar el cuadro.");
+      await refreshState();
+      notify("Cuadro eliminado.");
     } finally {
       setBusyAction(null);
     }
@@ -311,6 +427,50 @@ export function AdminDashboard({
     }
     await refreshState();
     notify("Partido actualizado y llaves propagadas.");
+  }
+
+  async function handlePublishPodium(
+    disciplineId: string,
+    entries: { delegationId: string; medal: MedalType; scoreLabel?: string }[]
+  ) {
+    if (busyAction) return;
+    setBusyAction("publish-podium");
+    try {
+      let added = 0;
+      for (const entry of entries) {
+        const alreadyExists = state.medalAwards.some(
+          (a) =>
+            a.disciplineId === disciplineId &&
+            a.delegationId === entry.delegationId &&
+            a.medal === entry.medal
+        );
+        if (alreadyExists) continue;
+
+        const res = await fetch("/api/admin/results", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            disciplineId,
+            delegationId: entry.delegationId,
+            medal: entry.medal,
+            scoreLabel: entry.scoreLabel,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          return fail(data.error || "Error al publicar medalla del podio.");
+        }
+        added++;
+      }
+      await refreshState();
+      notify(
+        added > 0
+          ? `${added} medalla(s) publicadas al Medallero Oficial.`
+          : "Todas las medallas de este podio ya estaban publicadas."
+      );
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handleAddJudgeScore(e: React.FormEvent) {
@@ -402,6 +562,36 @@ export function AdminDashboard({
     }
   }
 
+  async function handleDeleteAdmin(id: string, name: string) {
+    if (!window.confirm(`¿Eliminar la cuenta de administrador "${name}"?`)) {
+      return;
+    }
+    const res = await fetch(
+      `/api/admin/admins?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return fail(data.error || "No se pudo eliminar al administrador.");
+    await loadAdmins();
+    notify(`Administrador "${name}" eliminado.`);
+  }
+
+  function handleExportBackup() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `malinalco-2026-respaldo-${new Date()
+      .toISOString()
+      .slice(0, 16)
+      .replace(/[:T]/g, "-")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify("Respaldo JSON descargado.");
+  }
+
   // ---- Unauthenticated Login Screen ----
   if (!admin) {
     return (
@@ -484,10 +674,6 @@ export function AdminDashboard({
   const disciplineMap = new Map(state.disciplines.map((d) => [d.id, d]));
   const delParticipants = state.participants.filter(
     (p) => p.delegationId === selectedDelId
-  );
-  const bracketDisciplines = state.disciplines.filter((d) => d.hasBracket);
-  const activeBracket = state.brackets.find(
-    (b) => b.disciplineId === bracketDiscId
   );
   const judgeRankings = computeJudgeRankings(
     judgeDiscId,
@@ -644,8 +830,8 @@ export function AdminDashboard({
                       onClick={() => setSelectedMedal(m.id)}
                       className={`rounded-xl border px-2 py-2 text-xs font-bold transition ${
                         selectedMedal === m.id
-                          ? "border-[#D94E28] bg-[#D94E28] text-white"
-                          : "border-stone-200 bg-[#FAF6EF] text-stone-700"
+                          ? "border-[#006847] bg-[#006847] text-white"
+                          : "border-[#DED6C5] bg-[#F7F4EC] text-[#161B18]"
                       }`}
                     >
                       {m.label}
@@ -675,8 +861,8 @@ export function AdminDashboard({
                           }
                           className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                             active
-                              ? "border-[#1E7F5C] bg-[#1E7F5C] text-white"
-                              : "border-stone-200 bg-stone-50 text-stone-700"
+                              ? "border-[#006847] bg-[#006847] text-white"
+                              : "border-[#DED6C5] bg-[#F7F4EC] text-[#161B18]"
                           }`}
                         >
                           {active ? "✓ " : "+ "}
@@ -704,23 +890,23 @@ export function AdminDashboard({
               <button
                 type="submit"
                 disabled={busyAction === "medal"}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D94E28] py-2.5 font-display text-sm font-bold text-white hover:bg-[#BF401E] disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#006847] py-2.5 font-display text-sm font-bold text-white hover:bg-[#005238] disabled:opacity-60"
               >
                 <Plus className="h-4 w-4" />{" "}
                 {busyAction === "medal" ? "Registrando..." : "Registrar Medalla"}
               </button>
             </form>
 
-            <div className="lg:col-span-7 rounded-2xl border border-[#E8DFD1] bg-white p-5 shadow-xs">
-              <h2 className="font-display text-lg font-extrabold text-stone-900">
+            <div className="lg:col-span-7 rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs">
+              <h2 className="font-display text-lg font-extrabold text-[#161B18]">
                 Medallas Registradas ({state.medalAwards.length})
               </h2>
               {state.medalAwards.length === 0 ? (
-                <p className="mt-4 text-sm text-stone-500">
+                <p className="mt-4 text-sm text-[#565F59]">
                   Aún no hay medallas registradas. Usa el formulario para otorgar el primer podio.
                 </p>
               ) : (
-                <div className="mt-4 divide-y divide-[#F0E9DD]">
+                <div className="mt-4 divide-y divide-[#EFEAD9]">
                   {[...state.medalAwards].reverse().map((award) => {
                     const disc = disciplineMap.get(award.disciplineId);
                     const del = delegationMap.get(award.delegationId);
@@ -730,15 +916,13 @@ export function AdminDashboard({
                         className="flex items-center justify-between gap-3 py-3 text-sm"
                       >
                         <div>
-                          <div className="font-bold text-stone-900">
-                            {award.medal === "gold"
-                              ? "🥇"
-                              : award.medal === "silver"
-                              ? "🥈"
-                              : "🥉"}{" "}
-                            {disc?.name} — {del?.flagEmoji} {del?.name}
+                          <div className="flex items-center gap-1.5 font-bold text-[#161B18]">
+                            <MedalDot type={award.medal} />
+                            <span>
+                              {disc?.name} — {del?.flagEmoji} {del?.name}
+                            </span>
                           </div>
-                          <p className="text-xs text-stone-500">
+                          <p className="text-xs text-[#565F59]">
                             {award.participantNames.length > 0
                               ? `Atletas: ${award.participantNames.join(", ")}`
                               : "Premio por tamaño base de prueba"}
@@ -780,49 +964,80 @@ export function AdminDashboard({
                 />
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#1B4D7E] px-5 py-2 font-display text-sm font-bold text-white hover:bg-[#153C63]"
+                  className="rounded-xl bg-[#006847] px-5 py-2 font-display text-sm font-bold text-white hover:bg-[#005238]"
                 >
                   Actualizar Banner
                 </button>
               </div>
             </form>
 
-            <div className="overflow-hidden rounded-2xl border border-[#E8DFD1] bg-white shadow-xs">
-              <div className="divide-y divide-[#F0E9DD]">
+            <div className="overflow-hidden rounded-2xl border border-[#DED6C5] bg-white shadow-xs">
+              <div className="divide-y divide-[#EFEAD9]">
                 {state.schedule.map((item) => (
                   <div
                     key={item.id}
                     className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between"
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="rounded bg-[#FAF6EF] px-2 py-0.5 font-mono text-xs font-bold text-stone-700 border border-[#E8DFD1]">
-                          {item.dayLabel} · {item.time}
+                    <div className="flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded border border-[#DED6C5] bg-[#F7F4EC] px-2 py-0.5 font-mono text-xs font-bold text-[#161B18]">
+                          {item.dayLabel}
                         </span>
-                        <span className="font-display font-bold text-stone-900">
+                        <input
+                          key={`${item.id}-time-${item.time}`}
+                          type="text"
+                          defaultValue={item.time}
+                          aria-label={`Hora de ${item.title}`}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim();
+                            if (val.length >= 3 && val !== item.time) {
+                              void handleScheduleField(item.id, { time: val });
+                            }
+                          }}
+                          className="w-20 rounded-lg border border-[#DED6C5] bg-white px-2 py-0.5 text-center font-mono text-xs font-bold text-[#CE1126]"
+                        />
+                        <span className="font-display font-bold text-[#161B18]">
                           {item.title}
                         </span>
                       </div>
-                      <input
-                        key={`${item.id}-${item.liveNote ?? ""}`}
-                        type="text"
-                        defaultValue={item.liveNote ?? ""}
-                        placeholder="Agregar nota en vivo (Enter o salir para guardar)..."
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            const val = (e.target as HTMLInputElement).value;
-                            if (val !== (item.liveNote ?? "")) {
-                              void handleScheduleNote(item.id, val);
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          key={`${item.id}-loc-${item.location ?? ""}`}
+                          type="text"
+                          defaultValue={item.location ?? ""}
+                          placeholder="Ubicación..."
+                          onBlur={(e) => {
+                            if (e.target.value !== (item.location ?? "")) {
+                              void handleScheduleField(item.id, {
+                                location: e.target.value,
+                              });
                             }
-                          }
-                        }}
-                        onBlur={(e) => {
-                          if (e.target.value !== (item.liveNote ?? "")) {
-                            void handleScheduleNote(item.id, e.target.value);
-                          }
-                        }}
-                        className="mt-2 w-full max-w-md rounded-lg border border-stone-200 bg-[#FAF6EF]/50 px-2.5 py-1 text-xs"
-                      />
+                          }}
+                          className="w-44 rounded-lg border border-[#DED6C5] bg-[#F7F4EC]/50 px-2.5 py-1 text-xs"
+                        />
+                        <input
+                          key={`${item.id}-${item.liveNote ?? ""}`}
+                          type="text"
+                          defaultValue={item.liveNote ?? ""}
+                          placeholder="Nota en vivo (Enter o salir para guardar)..."
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              const val = (e.target as HTMLInputElement).value;
+                              if (val !== (item.liveNote ?? "")) {
+                                void handleScheduleField(item.id, { liveNote: val });
+                              }
+                            }
+                          }}
+                          onBlur={(e) => {
+                            if (e.target.value !== (item.liveNote ?? "")) {
+                              void handleScheduleField(item.id, {
+                                liveNote: e.target.value,
+                              });
+                            }
+                          }}
+                          className="flex-1 min-w-[200px] rounded-lg border border-[#DED6C5] bg-[#F7F4EC]/50 px-2.5 py-1 text-xs"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap gap-1.5">
@@ -839,8 +1054,8 @@ export function AdminDashboard({
                           onClick={() => handleScheduleStatus(item.id, st.id)}
                           className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                             item.status === st.id
-                              ? "bg-[#D94E28] text-white"
-                              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                              ? "bg-[#CE1126] text-white"
+                              : "bg-[#F7F4EC] text-[#565F59] hover:bg-[#EFEAD9]"
                           }`}
                         >
                           {st.label}
@@ -856,223 +1071,136 @@ export function AdminDashboard({
 
         {/* TAB 3: DELEGATIONS */}
         {tab === "delegations" && (
-          <div className="grid gap-4 md:grid-cols-2">
-            {state.delegations.map((del) => (
-              <DelegationEditorCard
-                key={del.id}
-                delegation={del}
-                onSave={handleUpdateDelegation}
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DED6C5] bg-white p-4 shadow-xs">
+              <div>
+                <h2 className="font-display text-base font-black text-[#006847]">
+                  Equipos y Delegaciones ({state.delegations.length})
+                </h2>
+                <p className="text-xs text-[#565F59]">
+                  Crea, edita o elimina delegaciones y ajusta la capacidad (ej. 5, 6 o 7 por equipo).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewDelForm(!showNewDelForm)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#006847] px-3.5 py-2 font-display text-xs font-bold text-white hover:bg-[#005238]"
+              >
+                <Plus className="h-4 w-4" />
+                {showNewDelForm ? "Cancelar" : "Nueva Delegación"}
+              </button>
+            </div>
+
+            {showNewDelForm && (
+              <form
+                onSubmit={handleCreateDelegation}
+                className="grid gap-3 rounded-2xl border border-[#006847]/30 bg-white p-4 shadow-xs sm:grid-cols-6"
+              >
+                <input
+                  type="color"
+                  value={newDelColor}
+                  onChange={(e) => setNewDelColor(e.target.value)}
+                  className="h-9 w-full cursor-pointer rounded-lg border border-[#DED6C5]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={newDelFlag}
+                  onChange={(e) => setNewDelFlag(e.target.value)}
+                  placeholder="Emoji"
+                  className="rounded-lg border border-[#DED6C5] px-2.5 py-1.5 text-center text-sm"
+                />
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={newDelName}
+                  onChange={(e) => setNewDelName(e.target.value)}
+                  placeholder="Nombre del equipo..."
+                  className="sm:col-span-2 rounded-lg border border-[#DED6C5] px-3 py-1.5 text-xs font-bold"
+                />
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={5}
+                  value={newDelShort}
+                  onChange={(e) => setNewDelShort(e.target.value.toUpperCase())}
+                  placeholder="Siglas (3)"
+                  className="rounded-lg border border-[#DED6C5] px-2.5 py-1.5 text-center font-mono text-xs font-bold"
+                />
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={newDelPaliacate}
+                  onChange={(e) => setNewDelPaliacate(e.target.value)}
+                  placeholder="Color paliacate"
+                  className="sm:col-span-2 rounded-lg border border-[#DED6C5] px-3 py-1.5 text-xs"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={newDelCap}
+                  onChange={(e) => setNewDelCap(Number(e.target.value))}
+                  placeholder="Capacidad"
+                  className="rounded-lg border border-[#DED6C5] px-3 py-1.5 text-xs font-bold"
+                />
+                <button
+                  type="submit"
+                  disabled={busyAction !== null}
+                  className="sm:col-span-3 rounded-xl bg-[#006847] py-2 font-display text-xs font-bold text-white hover:bg-[#005238] disabled:opacity-50"
+                >
+                  Crear Delegación
+                </button>
+              </form>
+            )}
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {state.delegations.map((del) => (
+                <DelegationEditorCard
+                  key={del.id}
+                  delegation={del}
+                  memberCount={
+                    state.participants.filter((p) => p.delegationId === del.id)
+                      .length
+                  }
+                  canDelete={state.delegations.length > 2}
+                  onSave={handleUpdateDelegation}
+                  onDelete={() => handleDeleteDelegation(del.id, del.name)}
+                />
+              ))}
+            </div>
           </div>
         )}
 
         {/* TAB 4: PARTICIPANTS */}
         {tab === "participants" && (
-          <div className="overflow-hidden rounded-2xl border border-[#E8DFD1] bg-white shadow-xs">
-            <div className="border-b border-[#E8DFD1] px-5 py-4">
-              <h2 className="font-display text-lg font-extrabold text-stone-900">
-                Participantes Registrados ({state.participants.length})
-              </h2>
-            </div>
-            {state.participants.length === 0 ? (
-              <p className="p-6 text-sm text-stone-500">
-                Aún no se han registrado familiares.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#F0E9DD]">
-                {state.participants.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
-                  >
-                    <div>
-                      <span className="font-bold text-stone-900">{p.name}</span>
-                      <span className="ml-2 text-xs text-stone-500">
-                        ({p.disciplineIds.length} pruebas)
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        value={p.delegationId ?? ""}
-                        onChange={(e) =>
-                          handleUpdateParticipant(p.id, {
-                            delegationId: e.target.value || null,
-                          })
-                        }
-                        className="rounded-lg border border-stone-300 px-2.5 py-1 text-xs"
-                      >
-                        <option value="">Sin delegación</option>
-                        {state.delegations.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.flagEmoji} {d.name}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        value={p.ageGroup}
-                        onChange={(e) =>
-                          handleUpdateParticipant(p.id, {
-                            ageGroup: e.target.value,
-                          })
-                        }
-                        className="rounded-lg border border-stone-300 px-2.5 py-1 text-xs"
-                      >
-                        <option value="adulto">Adulto</option>
-                        <option value="nino">Niño</option>
-                      </select>
-
-                      <button
-                        onClick={() =>
-                          handleUpdateParticipant(p.id, {
-                            isCaptain: !p.isCaptain,
-                          })
-                        }
-                        className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
-                          p.isCaptain
-                            ? "bg-[#E8A825] text-stone-950"
-                            : "bg-stone-100 text-stone-600"
-                        }`}
-                      >
-                        {p.isCaptain ? "⭐ Capitán" : "Hacer Capitán"}
-                      </button>
-
-                      <button
-                        onClick={() => handleDeleteParticipant(p.id)}
-                        className="rounded-lg p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600"
-                        title="Eliminar participante"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <ParticipantsAdminPanel
+            participants={state.participants}
+            delegations={state.delegations}
+            busyAction={busyAction}
+            onCreateParticipant={handleCreateParticipant}
+            onUpdateParticipant={handleUpdateParticipant}
+            onDeleteParticipant={handleDeleteParticipant}
+            onAutoAssignDraft={handleAutoAssignDraft}
+          />
         )}
 
         {/* TAB 5: BRACKETS */}
         {tab === "brackets" && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8DFD1] bg-white p-5 shadow-xs">
-              <div className="flex flex-wrap items-center gap-3">
-                <select
-                  value={bracketDiscId}
-                  onChange={(e) => setBracketDiscId(e.target.value)}
-                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm font-bold"
-                >
-                  {bracketDisciplines.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={handleGenerateBracket}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#D94E28] px-4 py-2 font-display text-xs font-bold text-white hover:bg-[#BF401E]"
-                >
-                  <Shuffle className="h-4 w-4" />
-                  {activeBracket
-                    ? "Re-sortear cuadro (11 equipos)"
-                    : "Sortear cuadro (3 prelims + 5 pases)"}
-                </button>
-              </div>
-              <p className="text-xs text-stone-500">
-                Al marcar un ganador, avanza automáticamente a la siguiente ronda y los perdedores de semifinal pasan al Partido por el Bronce.
-              </p>
-            </div>
-
-            {activeBracket ? (
-              <div className="grid gap-3 md:grid-cols-2">
-                {activeBracket.matches.map((m) => {
-                  const delA = m.delegationAId
-                    ? delegationMap.get(m.delegationAId)
-                    : null;
-                  const delB = m.delegationBId
-                    ? delegationMap.get(m.delegationBId)
-                    : null;
-                  return (
-                    <div
-                      key={m.id}
-                      className="rounded-2xl border border-[#E8DFD1] bg-white p-4 shadow-xs"
-                    >
-                      <div className="mb-2 flex items-center justify-between text-xs font-bold uppercase text-stone-400">
-                        <span>
-                          {ROUND_LABELS[m.round]} · Partido #{m.matchNumber}
-                        </span>
-                        {m.court && (
-                          <span className="text-[#1B4D7E]">{m.court}</span>
-                        )}
-                      </div>
-
-                      <div className="space-y-2">
-                        {[
-                          { side: "A" as const, del: delA, score: m.scoreA, id: m.delegationAId },
-                          { side: "B" as const, del: delB, score: m.scoreB, id: m.delegationBId },
-                        ].map((row) => (
-                          <div
-                            key={row.side}
-                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
-                              m.winnerId && m.winnerId === row.id
-                                ? "border-emerald-400 bg-emerald-50"
-                                : "border-stone-200 bg-[#FAF6EF]/50"
-                            }`}
-                          >
-                            <span className="text-sm font-bold text-stone-800">
-                              {row.del
-                                ? `${row.del.flagEmoji} ${row.del.name}`
-                                : "Por definir"}
-                            </span>
-                            <div className="flex items-center gap-2">
-                                <input
-                                key={`${m.id}-${row.side}-${activeBracket.updatedAt}`}
-                                type="text"
-                                defaultValue={row.score}
-                                placeholder="Pts"
-                                onBlur={(e) => {
-                                  if (e.target.value === row.score) return;
-                                  void handleUpdateMatch(bracketDiscId, m.id, {
-                                    [row.side === "A" ? "scoreA" : "scoreB"]:
-                                      e.target.value,
-                                  });
-                                }}
-                                className="w-14 rounded-lg border border-stone-300 bg-white px-2 py-1 text-center text-xs font-mono"
-                              />
-                              {row.id && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateMatch(bracketDiscId, m.id, {
-                                      winnerId:
-                                        m.winnerId === row.id ? null : row.id,
-                                    })
-                                  }
-                                  className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
-                                    m.winnerId === row.id
-                                      ? "bg-[#1E7F5C] text-white"
-                                      : "bg-white border border-stone-300 text-stone-700 hover:bg-stone-100"
-                                  }`}
-                                >
-                                  {m.winnerId === row.id ? "Ganador ✓" : "Gana"}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-[#E8DFD1] bg-white p-8 text-center text-sm text-stone-500">
-                Haz clic en “Sortear cuadro” para generar el torneo de 11 equipos.
-              </div>
-            )}
-          </div>
+          <BracketAdminPanel
+            disciplines={state.disciplines}
+            delegations={state.delegations}
+            brackets={state.brackets}
+            medalAwards={state.medalAwards}
+            busyAction={busyAction}
+            onGenerateBracket={handleGenerateBracket}
+            onDeleteBracket={handleDeleteBracket}
+            onUpdateMatch={handleUpdateMatch}
+            onPublishPodium={handlePublishPodium}
+          />
         )}
 
         {/* TAB 6: ABUELOS JUDGES */}
@@ -1184,21 +1312,49 @@ export function AdminDashboard({
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-[#D94E28] py-2.5 font-display text-sm font-bold text-white hover:bg-[#BF401E]"
+                className="w-full rounded-xl bg-[#006847] py-2.5 font-display text-sm font-bold text-white hover:bg-[#005238]"
               >
                 Guardar Calificación
               </button>
             </form>
 
-            <div className="lg:col-span-7 space-y-4 rounded-2xl border border-[#E8DFD1] bg-white p-5 shadow-xs">
-              <h2 className="font-display text-lg font-extrabold text-stone-900">
-                Ranking en Vivo ·{" "}
-                {judgeDiscId === "clavados" ? "Clavados" : "Batalla de Baile"}
-              </h2>
-              <p className="text-xs text-stone-500">
-                Desempate automático por{" "}
-                {judgeDiscId === "clavados" ? "Creatividad" : "Entretenimiento"}.
-              </p>
+            <div className="lg:col-span-7 space-y-4 rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-extrabold text-[#161B18]">
+                    Ranking en Vivo ·{" "}
+                    {judgeDiscId === "clavados" ? "Clavados" : "Batalla de Baile"}
+                  </h2>
+                  <p className="text-xs text-[#565F59]">
+                    Desempate automático por{" "}
+                    {judgeDiscId === "clavados" ? "Creatividad" : "Entretenimiento"}.
+                  </p>
+                </div>
+                {judgeRankings.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => {
+                      const podiumEntries = judgeRankings
+                        .filter((r) => r.rank >= 1 && r.rank <= 3)
+                        .map((r) => ({
+                          delegationId: r.delegation.id,
+                          medal: (r.rank === 1
+                            ? "gold"
+                            : r.rank === 2
+                            ? "silver"
+                            : "bronze") as MedalType,
+                          scoreLabel: `${r.averageTotal.toFixed(2)} pts`,
+                        }));
+                      void handlePublishPodium(judgeDiscId, podiumEntries);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#006847] px-3 py-2 font-display text-xs font-bold text-white hover:bg-[#005238] disabled:opacity-50"
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                    Publicar Top 3 al Medallero
+                  </button>
+                )}
+              </div>
 
               {judgeRankings.length === 0 ? (
                 <p className="text-sm text-stone-500">
@@ -1289,26 +1445,26 @@ export function AdminDashboard({
                   </select>
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#D94E28] px-4 py-2 font-display text-xs font-bold text-white hover:bg-[#BF401E]"
+                    className="rounded-xl bg-[#006847] px-4 py-2 font-display text-xs font-bold text-white hover:bg-[#005238]"
                   >
                     Publicar Aviso
                   </button>
                 </div>
               </form>
 
-              <div className="divide-y divide-[#F0E9DD] pt-2">
+              <div className="divide-y divide-[#EFEAD9] pt-2">
                 {state.announcements.map((a) => (
                   <div
                     key={a.id}
                     className="flex items-start justify-between gap-2 py-3 text-xs"
                   >
                     <div>
-                      <p className="font-bold text-stone-900">{a.title}</p>
-                      <p className="text-stone-600">{a.message}</p>
+                      <p className="font-bold text-[#161B18]">{a.title}</p>
+                      <p className="text-[#565F59]">{a.message}</p>
                     </div>
                     <button
                       onClick={() => handleDeleteAnnouncement(a.id)}
-                      className="text-stone-400 hover:text-red-600"
+                      className="text-[#565F59] hover:text-red-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -1317,10 +1473,20 @@ export function AdminDashboard({
               </div>
             </div>
 
-            <div className="space-y-4 rounded-2xl border border-[#E8DFD1] bg-white p-5 shadow-xs">
-              <h2 className="font-display text-lg font-extrabold text-stone-900">
-                Cuentas de Administrador
-              </h2>
+            <div className="space-y-4 rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-extrabold text-[#161B18]">
+                  Cuentas de Administrador
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleExportBackup}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#DED6C5] bg-[#F7F4EC] px-3 py-1.5 font-display text-xs font-bold text-[#006847] hover:border-[#006847]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Respaldo JSON
+                </button>
+              </div>
               <form onSubmit={handleCreateAdmin} className="space-y-3">
                 <input
                   type="text"
@@ -1328,7 +1494,7 @@ export function AdminDashboard({
                   value={newAdminName}
                   onChange={(e) => setNewAdminName(e.target.value)}
                   placeholder="Nombre del nuevo administrador"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[#DED6C5] px-3 py-2 text-sm"
                 />
                 <input
                   type="password"
@@ -1337,27 +1503,41 @@ export function AdminDashboard({
                   value={newAdminPass}
                   onChange={(e) => setNewAdminPass(e.target.value)}
                   placeholder="Contraseña (mínimo 8 caracteres)"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[#DED6C5] px-3 py-2 text-sm"
                 />
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-[#1B4D7E] py-2.5 font-display text-xs font-bold text-white hover:bg-[#153C63]"
+                  className="w-full rounded-xl bg-[#006847] py-2.5 font-display text-xs font-bold text-white hover:bg-[#005238]"
                 >
                   Agregar Administrador
                 </button>
               </form>
 
-              <div className="divide-y divide-[#F0E9DD] pt-2">
+              <div className="divide-y divide-[#EFEAD9] pt-2">
                 {adminsList.map((a) => (
                   <div
                     key={a.id}
                     className="flex items-center justify-between py-2.5 text-sm"
                   >
-                    <span className="flex items-center gap-2 font-bold text-stone-800">
-                      <Shield className="h-4 w-4 text-[#1B4D7E]" />
+                    <span className="flex items-center gap-2 font-bold text-[#161B18]">
+                      <Shield className="h-4 w-4 text-[#006847]" />
                       {a.name}
                     </span>
-                    <span className="text-xs text-stone-400">Admin</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-[#565F59]">
+                        {a.id === admin.userId ? "Tú" : "Admin"}
+                      </span>
+                      {a.id !== admin.userId && adminsList.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteAdmin(a.id, a.name)}
+                          className="rounded-lg p-1 text-[#565F59] hover:bg-red-50 hover:text-red-600"
+                          title="Eliminar administrador"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1371,10 +1551,16 @@ export function AdminDashboard({
 
 function DelegationEditorCard({
   delegation,
+  memberCount,
+  canDelete,
   onSave,
+  onDelete,
 }: {
   delegation: Delegation;
+  memberCount: number;
+  canDelete: boolean;
   onSave: (del: Delegation) => Promise<void>;
+  onDelete: () => Promise<void>;
 }) {
   const [form, setForm] = useState<Delegation>(delegation);
   const [saving, setSaving] = useState(false);
@@ -1394,26 +1580,26 @@ function DelegationEditorCard({
           setSaving(false);
         }
       }}
-      className="space-y-3 rounded-2xl border border-[#E8DFD1] bg-white p-4 shadow-xs"
+      className="space-y-3 rounded-2xl border border-[#DED6C5] bg-white p-4 shadow-xs"
     >
       <div className="flex items-center gap-2">
         <input
           type="color"
           value={form.color}
           onChange={(e) => setForm({ ...form, color: e.target.value })}
-          className="h-9 w-9 cursor-pointer rounded-lg border border-stone-300"
+          className="h-9 w-9 cursor-pointer rounded-lg border border-[#DED6C5]"
         />
         <input
           type="text"
           value={form.flagEmoji}
           onChange={(e) => setForm({ ...form, flagEmoji: e.target.value })}
-          className="w-12 rounded-lg border border-stone-300 px-2 py-1.5 text-center text-base"
+          className="w-12 rounded-lg border border-[#DED6C5] px-2 py-1.5 text-center text-base"
         />
         <input
           type="text"
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
-          className="flex-1 rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm font-bold"
+          className="flex-1 rounded-lg border border-[#DED6C5] px-2.5 py-1.5 text-sm font-bold"
         />
         <input
           type="text"
@@ -1422,7 +1608,7 @@ function DelegationEditorCard({
           onChange={(e) =>
             setForm({ ...form, shortName: e.target.value.toUpperCase() })
           }
-          className="w-16 rounded-lg border border-stone-300 px-2 py-1.5 text-center text-xs font-mono font-bold"
+          className="w-16 rounded-lg border border-[#DED6C5] px-2 py-1.5 text-center font-mono text-xs font-bold"
         />
       </div>
 
@@ -1432,25 +1618,35 @@ function DelegationEditorCard({
           value={form.paliacateName}
           onChange={(e) => setForm({ ...form, paliacateName: e.target.value })}
           placeholder="Paliacate"
-          className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs"
+          className="rounded-lg border border-[#DED6C5] px-2.5 py-1.5 text-xs"
         />
         <input
           type="text"
           value={form.captainName}
           onChange={(e) => setForm({ ...form, captainName: e.target.value })}
           placeholder="Capitán"
-          className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs"
+          className="rounded-lg border border-[#DED6C5] px-2.5 py-1.5 text-xs"
         />
-        <select
-          value={form.capacity}
-          onChange={(e) =>
-            setForm({ ...form, capacity: Number(e.target.value) as 5 | 6 })
-          }
-          className="rounded-lg border border-stone-300 px-2 py-1.5 text-xs font-bold"
-        >
-          <option value={5}>Equipo de 5</option>
-          <option value={6}>Equipo de 6</option>
-        </select>
+        <div className="flex items-center gap-1 rounded-lg border border-[#DED6C5] px-2 py-1 text-xs">
+          <span className="text-[#565F59] font-semibold">
+            {memberCount}/
+          </span>
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={form.capacity}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                capacity: Math.max(1, Math.min(20, Number(e.target.value) || 5)),
+              })
+            }
+            aria-label={`Capacidad de ${form.name}`}
+            className="w-10 font-bold text-[#161B18] outline-none"
+          />
+          <span className="text-[10px] text-[#565F59]">cupo</span>
+        </div>
       </div>
 
       <div className="flex items-center gap-2">
@@ -1459,12 +1655,22 @@ function DelegationEditorCard({
           value={form.motto ?? ""}
           onChange={(e) => setForm({ ...form, motto: e.target.value })}
           placeholder="Lema de la delegación..."
-          className="flex-1 rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs"
+          className="flex-1 rounded-lg border border-[#DED6C5] px-2.5 py-1.5 text-xs"
         />
+        {canDelete && (
+          <button
+            type="button"
+            onClick={() => void onDelete()}
+            className="rounded-lg p-1.5 text-[#565F59] hover:bg-red-50 hover:text-red-600"
+            title="Eliminar delegación"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
         <button
           type="submit"
           disabled={saving}
-          className="rounded-lg bg-[#1B4D7E] px-3.5 py-1.5 font-display text-xs font-bold text-white hover:bg-[#153C63] disabled:opacity-60"
+          className="rounded-lg bg-[#006847] px-3.5 py-1.5 font-display text-xs font-bold text-white hover:bg-[#005238] disabled:opacity-60"
         >
           {saving ? "..." : "Guardar"}
         </button>

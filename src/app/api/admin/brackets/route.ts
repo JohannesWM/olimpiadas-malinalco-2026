@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api-helpers";
 import {
-  generateElevenTeamBracket,
+  generateKnockoutBracket,
   propagateBracketWinners,
 } from "@/lib/standings";
 import { mutateDatabase } from "@/lib/store";
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { disciplineId, shuffle } = parsed.data;
+    const { disciplineId, shuffle, delegationIds } = parsed.data;
     const result = await mutateDatabase<{
       bracket?: DisciplineBracket;
       err?: string;
@@ -40,9 +40,21 @@ export async function POST(request: Request) {
         };
       }
 
-      const matches = generateElevenTeamBracket(
+      const validTeamSet = new Set(db.delegations.map((d) => d.id));
+      const participatingIds = delegationIds
+        ? Array.from(new Set(delegationIds.filter((id) => validTeamSet.has(id))))
+        : db.delegations.map((d) => d.id);
+
+      if (participatingIds.length < 2) {
+        return {
+          err: "Se necesitan al menos 2 delegaciones para sortear un cuadro.",
+          status: 400,
+        };
+      }
+
+      const matches = generateKnockoutBracket(
         disciplineId,
-        db.delegations.map((d) => d.id),
+        participatingIds,
         shuffle
       );
       const bracket: DisciplineBracket = {
@@ -140,4 +152,27 @@ export async function PATCH(request: Request) {
       { status: 500 }
     );
   }
+}
+
+export async function DELETE(request: Request) {
+  const { error } = await requireAdmin();
+  if (error) return error;
+
+  const { searchParams } = new URL(request.url);
+  const disciplineId = searchParams.get("disciplineId");
+  if (!disciplineId) {
+    return NextResponse.json({ error: "Falta disciplineId." }, { status: 400 });
+  }
+
+  const removed = await mutateDatabase((db) => {
+    const idx = db.brackets.findIndex((b) => b.disciplineId === disciplineId);
+    if (idx === -1) return false;
+    db.brackets.splice(idx, 1);
+    return true;
+  });
+
+  if (!removed) {
+    return NextResponse.json({ error: "Cuadro no encontrado." }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true });
 }

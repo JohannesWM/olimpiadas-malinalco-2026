@@ -76,3 +76,40 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export async function DELETE(request: Request) {
+  const { session, error } = await requireAdmin();
+  if (error) return error;
+
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get("id");
+  if (!id) {
+    return NextResponse.json({ error: "Falta el ID de administrador." }, { status: 400 });
+  }
+  if (id === session.userId) {
+    return NextResponse.json(
+      { error: "No puedes eliminar tu propia cuenta mientras estás conectado." },
+      { status: 400 }
+    );
+  }
+
+  const result = await mutateDatabase<{ ok?: boolean; err?: string; status?: number }>(
+    (db) => {
+      if (db.admins.length <= 1) {
+        return { err: "Debe existir al menos un administrador.", status: 400 };
+      }
+      const idx = db.admins.findIndex((a) => a.id === id);
+      if (idx === -1) return { err: "Administrador no encontrado.", status: 404 };
+      db.admins.splice(idx, 1);
+      return { ok: true };
+    }
+  );
+
+  if (result.err) {
+    return NextResponse.json(
+      { error: result.err },
+      { status: result.status ?? 400 }
+    );
+  }
+  return NextResponse.json({ ok: true });
+}

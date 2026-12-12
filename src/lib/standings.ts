@@ -254,16 +254,20 @@ export function computeJudgeRankings(
 }
 
 /**
- * Generate an official 11-team knockout bracket matching PDF Page 13:
- * "11 inscritos -> 8 cuartos -> 4 semifinal -> 2 final"
- * "3 preliminares y 5 pases directos. Partido por el bronce entre perdedores de semifinales."
+ * Generate a universal single-elimination knockout bracket for 2..16 teams.
+ * For 11 teams, matches the exact PDF Page 13 structure:
+ * "11 inscritos -> 8 cuartos -> 4 semifinal -> 2 final (3 prelims + 5 byes + bronze match)".
  */
-export function generateElevenTeamBracket(
+export function generateKnockoutBracket(
   disciplineId: string,
   delegationIds: string[],
   shuffle: boolean = true
 ): BracketMatch[] {
-  const ids = [...delegationIds];
+  const ids = [...delegationIds].slice(0, 16);
+  if (ids.length < 2) {
+    return [];
+  }
+
   if (shuffle) {
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -272,150 +276,165 @@ export function generateElevenTeamBracket(
   }
 
   const isPadel = disciplineId === "padel";
+  const courtFor = (idx: number) =>
+    isPadel ? (idx % 2 === 0 ? "Cancha 1" : "Cancha 2") : undefined;
 
-  // 6 teams play in 3 prelims; 5 teams receive direct byes to Quarterfinals
-  const prelimTeams = ids.slice(0, 6);
-  const byeTeams = ids.slice(6, 11);
+  const n = ids.length;
+  // Largest power of 2 <= min(n, 8) (2, 4, or 8) so rounds always map cleanly to prelim/quarter/semi/final
+  let p = 2;
+  while (p * 2 <= n && p * 2 <= 8) {
+    p *= 2;
+  }
 
-  const matches: BracketMatch[] = [
-    // 3 Prelims
-    {
-      id: `${disciplineId}-p1`,
+  const prelimCount = n - p;
+  const prelimTeams = ids.slice(0, prelimCount * 2);
+  const byeTeams = ids.slice(prelimCount * 2);
+
+  const prelimMatches: BracketMatch[] = [];
+  for (let i = 0; i < prelimCount; i++) {
+    prelimMatches.push({
+      id: `${disciplineId}-p${i + 1}`,
       round: "prelim",
-      matchNumber: 1,
-      delegationAId: prelimTeams[0] ?? null,
-      delegationBId: prelimTeams[1] ?? null,
+      matchNumber: 0,
+      delegationAId: prelimTeams[i * 2] ?? null,
+      delegationBId: prelimTeams[i * 2 + 1] ?? null,
       scoreA: "",
       scoreB: "",
       winnerId: null,
-      court: isPadel ? "Cancha 1" : undefined,
-    },
-    {
-      id: `${disciplineId}-p2`,
-      round: "prelim",
-      matchNumber: 2,
-      delegationAId: prelimTeams[2] ?? null,
-      delegationBId: prelimTeams[3] ?? null,
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 2" : undefined,
-    },
-    {
-      id: `${disciplineId}-p3`,
-      round: "prelim",
-      matchNumber: 3,
-      delegationAId: prelimTeams[4] ?? null,
-      delegationBId: prelimTeams[5] ?? null,
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 1" : undefined,
-    },
-    // 4 Quarterfinals (5 byes + 3 prelim winners)
-    {
-      id: `${disciplineId}-q1`,
-      round: "quarter",
-      matchNumber: 4,
-      delegationAId: byeTeams[0] ?? null,
-      delegationBId: null, // Winner P1
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 1" : undefined,
-    },
-    {
-      id: `${disciplineId}-q2`,
-      round: "quarter",
-      matchNumber: 5,
-      delegationAId: byeTeams[1] ?? null,
-      delegationBId: null, // Winner P2
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 2" : undefined,
-    },
-    {
-      id: `${disciplineId}-q3`,
-      round: "quarter",
-      matchNumber: 6,
-      delegationAId: byeTeams[2] ?? null,
-      delegationBId: null, // Winner P3
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 1" : undefined,
-    },
-    {
-      id: `${disciplineId}-q4`,
-      round: "quarter",
-      matchNumber: 7,
-      delegationAId: byeTeams[3] ?? null,
-      delegationBId: byeTeams[4] ?? null,
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 2" : undefined,
-    },
-    // 2 Semifinals
-    {
-      id: `${disciplineId}-s1`,
-      round: "semi",
-      matchNumber: 8,
-      delegationAId: null,
-      delegationBId: null,
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 1" : undefined,
-    },
-    {
-      id: `${disciplineId}-s2`,
-      round: "semi",
-      matchNumber: 9,
-      delegationAId: null,
-      delegationBId: null,
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 2" : undefined,
-    },
-    // Bronze Match
-    {
+      court: courtFor(i),
+    });
+  }
+
+  type RoundKey = "quarter" | "semi" | "final";
+  const roundOrder: RoundKey[] =
+    p === 16
+      ? ["quarter", "semi", "final"] // 16-team starts with round of 16? Keep <=15 in quarter+prelim
+      : p === 8
+      ? ["quarter", "semi", "final"]
+      : p === 4
+      ? ["semi", "final"]
+      : ["final"];
+
+  const rounds: { round: RoundKey; matches: BracketMatch[] }[] = [];
+  let matchCountInRound = p / 2;
+  for (const r of roundOrder) {
+    const roundMatches: BracketMatch[] = [];
+    for (let i = 0; i < matchCountInRound; i++) {
+      const prefix = r === "quarter" ? "q" : r === "semi" ? "s" : "final";
+      const id =
+        r === "final" ? `${disciplineId}-final` : `${disciplineId}-${prefix}${i + 1}`;
+      roundMatches.push({
+        id,
+        round: r,
+        matchNumber: 0,
+        delegationAId: null,
+        delegationBId: null,
+        scoreA: "",
+        scoreB: "",
+        winnerId: null,
+        court: courtFor(i),
+      });
+    }
+    rounds.push({ round: r, matches: roundMatches });
+    matchCountInRound = Math.max(1, matchCountInRound / 2);
+  }
+
+  // Place bye teams and link prelim winners into the first main round
+  const firstMain = rounds[0].matches;
+  const byeQueue = [...byeTeams];
+  for (let i = 0; i < firstMain.length && byeQueue.length > 0; i++) {
+    firstMain[i].delegationAId = byeQueue.shift() ?? null;
+  }
+  for (let i = firstMain.length - 1; i >= 0 && byeQueue.length > 0; i--) {
+    if (!firstMain[i].delegationBId) {
+      firstMain[i].delegationBId = byeQueue.shift() ?? null;
+    }
+  }
+  // Link prelim winners into remaining open slots
+  let prelimCursor = 0;
+  for (let i = 0; i < firstMain.length && prelimCursor < prelimMatches.length; i++) {
+    if (!firstMain[i].delegationBId) {
+      prelimMatches[prelimCursor].nextMatchId = firstMain[i].id;
+      prelimMatches[prelimCursor].nextSlot = "B";
+      prelimCursor++;
+    }
+  }
+  for (let i = 0; i < firstMain.length && prelimCursor < prelimMatches.length; i++) {
+    if (!firstMain[i].delegationAId) {
+      prelimMatches[prelimCursor].nextMatchId = firstMain[i].id;
+      prelimMatches[prelimCursor].nextSlot = "A";
+      prelimCursor++;
+    }
+  }
+
+  // Link main rounds together
+  for (let rIdx = 0; rIdx < rounds.length - 1; rIdx++) {
+    const curr = rounds[rIdx].matches;
+    const next = rounds[rIdx + 1].matches;
+    for (let i = 0; i < curr.length; i++) {
+      const target = next[Math.floor(i / 2)];
+      curr[i].nextMatchId = target.id;
+      curr[i].nextSlot = i % 2 === 0 ? "A" : "B";
+    }
+  }
+
+  // Add Bronze match whenever there are semifinals (n >= 4)
+  const semiRound = rounds.find((r) => r.round === "semi");
+  let bronzeMatch: BracketMatch | null = null;
+  if (semiRound && semiRound.matches.length === 2) {
+    bronzeMatch = {
       id: `${disciplineId}-bronze`,
       round: "bronze",
-      matchNumber: 10,
+      matchNumber: 0,
       delegationAId: null,
       delegationBId: null,
       scoreA: "",
       scoreB: "",
       winnerId: null,
       court: isPadel ? "Cancha 2" : undefined,
-    },
-    // Final
-    {
-      id: `${disciplineId}-final`,
-      round: "final",
-      matchNumber: 11,
-      delegationAId: null,
-      delegationBId: null,
-      scoreA: "",
-      scoreB: "",
-      winnerId: null,
-      court: isPadel ? "Cancha 1" : undefined,
-    },
-  ];
+    };
+    semiRound.matches[0].loserNextMatchId = bronzeMatch.id;
+    semiRound.matches[0].loserNextSlot = "A";
+    semiRound.matches[1].loserNextMatchId = bronzeMatch.id;
+    semiRound.matches[1].loserNextSlot = "B";
+  }
 
-  return matches;
+  // Assemble ordered match list (Prelims -> Quarters -> Semis -> Bronze -> Final)
+  const ordered: BracketMatch[] = [...prelimMatches];
+  for (const r of rounds) {
+    if (r.round === "final" && bronzeMatch) {
+      ordered.push(bronzeMatch);
+    }
+    ordered.push(...r.matches);
+  }
+
+  ordered.forEach((m, idx) => {
+    m.matchNumber = idx + 1;
+  });
+
+  return ordered;
+}
+
+export function generateElevenTeamBracket(
+  disciplineId: string,
+  delegationIds: string[],
+  shuffle: boolean = true
+): BracketMatch[] {
+  return generateKnockoutBracket(disciplineId, delegationIds, shuffle);
 }
 
 /**
- * Propagate winners (and semifinal losers to bronze match) across an 11-team bracket.
+ * Propagate winners (and semifinal losers to bronze match) across any knockout bracket.
  * Clears stale downstream winners whenever an upstream change removes the recorded winner
  * from a match's participants.
  */
 export function propagateBracketWinners(matches: BracketMatch[]): BracketMatch[] {
-  const byNumber = new Map(matches.map((m) => [m.matchNumber, { ...m }]));
+  const ordered = [...matches]
+    .map((m) => ({ ...m }))
+    .sort((a, b) => a.matchNumber - b.matchNumber);
+
+  const byId = new Map(ordered.map((m) => [m.id, m]));
+  const hasGraphLinks = ordered.some((m) => Boolean(m.nextMatchId));
 
   const sanitizeWinner = (m: BracketMatch | undefined) => {
     if (!m || !m.winnerId) return;
@@ -423,6 +442,41 @@ export function propagateBracketWinners(matches: BracketMatch[]): BracketMatch[]
       m.winnerId = null;
     }
   };
+
+  if (hasGraphLinks) {
+    for (const m of ordered) {
+      sanitizeWinner(m);
+      const winner = m.winnerId ?? null;
+      const loser =
+        winner === m.delegationAId
+          ? m.delegationBId
+          : winner === m.delegationBId
+          ? m.delegationAId
+          : null;
+
+      if (m.nextMatchId) {
+        const nextMatch = byId.get(m.nextMatchId);
+        if (nextMatch) {
+          if (m.nextSlot === "A") nextMatch.delegationAId = winner;
+          else nextMatch.delegationBId = winner;
+          sanitizeWinner(nextMatch);
+        }
+      }
+
+      if (m.loserNextMatchId) {
+        const loserNext = byId.get(m.loserNextMatchId);
+        if (loserNext) {
+          if (m.loserNextSlot === "A") loserNext.delegationAId = loser;
+          else loserNext.delegationBId = loser;
+          sanitizeWinner(loserNext);
+        }
+      }
+    }
+    return ordered;
+  }
+
+  // Legacy fallback for saved 11-team brackets without explicit nextMatchId links
+  const byNumber = new Map(ordered.map((m) => [m.matchNumber, m]));
 
   const getWinner = (num: number) => {
     const m = byNumber.get(num);
@@ -439,7 +493,6 @@ export function propagateBracketWinners(matches: BracketMatch[]): BracketMatch[]
     return null;
   };
 
-  // Prelims -> Quarters
   const q1 = byNumber.get(4);
   if (q1) {
     q1.delegationBId = getWinner(1);
@@ -457,7 +510,6 @@ export function propagateBracketWinners(matches: BracketMatch[]): BracketMatch[]
   }
   sanitizeWinner(byNumber.get(7));
 
-  // Quarters -> Semis
   const s1 = byNumber.get(8);
   if (s1) {
     s1.delegationAId = getWinner(4);
@@ -471,7 +523,6 @@ export function propagateBracketWinners(matches: BracketMatch[]): BracketMatch[]
     sanitizeWinner(s2);
   }
 
-  // Semis -> Bronze & Final
   const bronze = byNumber.get(10);
   if (bronze) {
     bronze.delegationAId = getLoser(8);

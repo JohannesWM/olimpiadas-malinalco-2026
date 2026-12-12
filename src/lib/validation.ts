@@ -64,13 +64,35 @@ export const updateDelegationSchema = z.object({
   paliacateName: z.string().trim().min(2).max(40).optional(),
   flagEmoji: z.string().trim().min(1).max(8).optional(),
   captainName: z.string().trim().min(2).max(60).optional(),
-  capacity: z.union([z.literal(5), z.literal(6)]).optional(),
+  capacity: z.number().int().min(1).max(20).optional(),
   motto: z.string().trim().max(100).optional(),
+});
+
+export const createDelegationSchema = z.object({
+  name: z.string().trim().min(2, "Nombre requerido (mín. 2 caracteres).").max(60),
+  shortName: z.string().trim().min(2).max(5),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Color hexadecimal inválido."),
+  paliacateName: z.string().trim().min(2).max(40),
+  flagEmoji: z.string().trim().min(1).max(8),
+  captainName: z.string().trim().min(2).max(60).optional().default("Por sortear (Draft)"),
+  capacity: z.number().int().min(1).max(20).optional().default(5),
+  motto: z.string().trim().max(100).optional(),
+});
+
+export const createParticipantSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(60, "El nombre es demasiado largo."),
+  delegationId: z.string().nullable().optional(),
+  ageGroup: z.enum(["adulto", "nino"]).optional().default("adulto"),
 });
 
 export const generateBracketSchema = z.object({
   disciplineId: z.string().min(1),
   shuffle: z.boolean().optional().default(true),
+  delegationIds: z.array(z.string().min(1)).min(2).max(16).optional(),
 });
 
 export const updateBracketMatchSchema = z.object({
