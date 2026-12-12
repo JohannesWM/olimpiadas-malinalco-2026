@@ -809,9 +809,6 @@ export const DEFAULT_PARTICIPANT_NAMES: readonly string[] = [
   "Martin",
   "Maricruz",
   "Roberto",
-  "Gabriel",
-  "Gabriela",
-  "Dana",
   "Hector",
   "Nancy",
   "Gema",
@@ -839,5 +836,4 @@ export const DEFAULT_PARTICIPANT_NAMES: readonly string[] = [
   "Emilio",
   "Pavel",
   "Griselda",
-  "Matias",
 ];

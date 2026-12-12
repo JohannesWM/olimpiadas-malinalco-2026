@@ -208,7 +208,7 @@ export function AuthModal({
                   list="confirmed-participants-list"
                   value={participantName}
                   onChange={(e) => setParticipantName(e.target.value)}
-                  placeholder="Ej. Matias, Sofía Arias..."
+                  placeholder="Ej. Conchita, Sofía..."
                   className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none transition focus:border-[#006847] focus:ring-2 focus:ring-[#006847]/20"
                   autoFocus
                 />

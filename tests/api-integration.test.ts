@@ -290,7 +290,7 @@ describe("API integration flow", () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: "Matias",
+          name: "Conchita",
           password: "Malinalco2026!Secure",
         }),
       })
