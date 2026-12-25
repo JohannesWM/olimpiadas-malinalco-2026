@@ -9,6 +9,7 @@ import {
 } from "./standings";
 import type { OlympicsDatabase, PublicOlympicsState } from "./types";
 
+const CURRENT_DB_VERSION = 2;
 let writeQueue: Promise<unknown> = Promise.resolve();
 
 function getDbFilePath(): string {
@@ -16,9 +17,9 @@ function getDbFilePath(): string {
     return process.env.OLYMPICS_DB_PATH;
   }
   if (process.env.VERCEL === "1") {
-    return path.join("/tmp", "olympics-db.json");
+    return path.join("/tmp", "olympics-db-v2.json");
   }
-  return path.join(process.cwd(), "data", "olympics-db.json");
+  return path.join(process.cwd(), "data", "olympics-db-v2.json");
 }
 
 function ensureDefaultAdmins(db: OlympicsDatabase): void {
@@ -64,13 +65,14 @@ async function readFromSupabase(): Promise<OlympicsDatabase | null> {
     return null;
   }
 
-  if (!data?.payload) {
+  const payload = data?.payload as OlympicsDatabase | undefined;
+  if (!payload || payload.version !== CURRENT_DB_VERSION) {
     const initial = createInitialDatabase();
     await writeToSupabase(initial);
     return initial;
   }
 
-  return data.payload as OlympicsDatabase;
+  return payload;
 }
 
 async function writeToSupabase(db: OlympicsDatabase): Promise<boolean> {
@@ -106,7 +108,12 @@ function readFromLocalFile(): OlympicsDatabase {
   try {
     const raw = fs.readFileSync(filePath, "utf8");
     const parsed = JSON.parse(raw) as OlympicsDatabase;
-    if (!parsed || !Array.isArray(parsed.delegations) || !Array.isArray(parsed.admins)) {
+    if (
+      !parsed ||
+      parsed.version !== CURRENT_DB_VERSION ||
+      !Array.isArray(parsed.delegations) ||
+      !Array.isArray(parsed.admins)
+    ) {
       const initial = createInitialDatabase();
       writeToLocalFile(initial);
       return initial;
@@ -186,14 +193,13 @@ export async function getPublicOlympicsState(): Promise<PublicOlympicsState> {
       .filter((s) => s.disciplineId && s.status === "completed")
       .map((s) => s.disciplineId as string)
   );
-  // Also count any discipline that has at least a gold medal awarded
   for (const award of db.medalAwards) {
     if (award.medal === "gold") {
       completedDisciplineIds.add(award.disciplineId);
     }
   }
 
-  const totalPrizePoolMxn = standings.reduce((sum, s) => sum + s.prizeMxn, 0);
+  const totalPointsAwarded = standings.reduce((sum, s) => sum + s.points, 0);
   const adultCount = db.participants.filter((p) => p.ageGroup === "adulto").length;
   const childCount = db.participants.filter((p) => p.ageGroup === "nino").length;
 
@@ -218,7 +224,7 @@ export async function getPublicOlympicsState(): Promise<PublicOlympicsState> {
       totalDisciplines: db.disciplines.length,
       completedDisciplines: completedDisciplineIds.size,
       totalMedalsAwarded: db.medalAwards.length,
-      totalPrizePoolMxn,
+      totalPointsAwarded,
     },
   };
 }

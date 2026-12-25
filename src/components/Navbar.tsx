@@ -35,7 +35,7 @@ export function Navbar({
               </span>
             </div>
             <p className="truncate text-[11px] font-medium text-[#565F59] sm:text-xs">
-              I Olimpiadas Familiares · Arias / Salazar
+              Olimpiadas Familiares · 26 Dic 2026
             </p>
           </div>
         </Link>

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api-helpers";
+import { FOOTBALL_ALLIANCES } from "@/lib/constants";
 import {
   generateKnockoutBracket,
+  generatePresetBracket,
   propagateBracketWinners,
 } from "@/lib/standings";
 import { mutateDatabase } from "@/lib/store";
@@ -25,7 +27,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { disciplineId, shuffle, delegationIds } = parsed.data;
+    const { disciplineId, shuffle, useOfficialPreset, delegationIds } = parsed.data;
     const result = await mutateDatabase<{
       bracket?: DisciplineBracket;
       err?: string;
@@ -40,23 +42,37 @@ export async function POST(request: Request) {
         };
       }
 
-      const validTeamSet = new Set(db.delegations.map((d) => d.id));
-      const participatingIds = delegationIds
-        ? Array.from(new Set(delegationIds.filter((id) => validTeamSet.has(id))))
-        : db.delegations.map((d) => d.id);
+      let matches;
+      if (useOfficialPreset) {
+        matches = generatePresetBracket(disciplineId);
+      } else if (disciplineId === "futbol" && !delegationIds) {
+        matches = generateKnockoutBracket(
+          disciplineId,
+          FOOTBALL_ALLIANCES.map((a) => a.id),
+          shuffle
+        );
+      } else {
+        const validTeamSet = new Set([
+          ...db.delegations.map((d) => d.id),
+          ...FOOTBALL_ALLIANCES.map((a) => a.id),
+        ]);
+        const participatingIds = delegationIds
+          ? Array.from(new Set(delegationIds.filter((id) => validTeamSet.has(id))))
+          : db.delegations.map((d) => d.id);
 
-      if (participatingIds.length < 2) {
-        return {
-          err: "Se necesitan al menos 2 delegaciones para sortear un cuadro.",
-          status: 400,
-        };
+        if (participatingIds.length < 2) {
+          return {
+            err: "Se necesitan al menos 2 equipos para sortear un cuadro.",
+            status: 400,
+          };
+        }
+
+        matches = generateKnockoutBracket(
+          disciplineId,
+          participatingIds,
+          shuffle
+        );
       }
-
-      const matches = generateKnockoutBracket(
-        disciplineId,
-        participatingIds,
-        shuffle
-      );
       const bracket: DisciplineBracket = {
         disciplineId,
         updatedAt: new Date().toISOString(),

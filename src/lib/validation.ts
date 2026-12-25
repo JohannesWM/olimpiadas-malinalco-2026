@@ -35,6 +35,16 @@ export const updateParticipantSchema = z.object({
   disciplineIds: z.array(z.string()).optional(),
 });
 
+export const createParticipantSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(60, "El nombre es demasiado largo."),
+  delegationId: z.string().nullable().optional(),
+  ageGroup: z.enum(["adulto", "nino"]).optional().default("adulto"),
+});
+
 export const awardMedalSchema = z.object({
   disciplineId: z.string().min(1),
   delegationId: z.string().min(1),
@@ -47,7 +57,7 @@ export const awardMedalSchema = z.object({
 export const updateScheduleSchema = z.object({
   id: z.string().min(1),
   status: z.enum(["upcoming", "live", "completed", "delayed"]).optional(),
-  time: z.string().trim().min(3).max(20).optional(),
+  time: z.string().trim().min(3).max(24).optional(),
   location: z.string().trim().max(80).optional(),
   liveNote: z.string().trim().max(160).optional(),
   liveHeadline: z.string().trim().max(200).optional(),
@@ -74,24 +84,15 @@ export const createDelegationSchema = z.object({
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Color hexadecimal inválido."),
   paliacateName: z.string().trim().min(2).max(40),
   flagEmoji: z.string().trim().min(1).max(8),
-  captainName: z.string().trim().min(2).max(60).optional().default("Por sortear (Draft)"),
-  capacity: z.number().int().min(1).max(20).optional().default(5),
+  captainName: z.string().trim().min(2).max(60).optional().default("Por nombrar"),
+  capacity: z.number().int().min(1).max(20).optional().default(7),
   motto: z.string().trim().max(100).optional(),
-});
-
-export const createParticipantSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "El nombre debe tener al menos 2 caracteres.")
-    .max(60, "El nombre es demasiado largo."),
-  delegationId: z.string().nullable().optional(),
-  ageGroup: z.enum(["adulto", "nino"]).optional().default("adulto"),
 });
 
 export const generateBracketSchema = z.object({
   disciplineId: z.string().min(1),
   shuffle: z.boolean().optional().default(true),
+  useOfficialPreset: z.boolean().optional().default(false),
   delegationIds: z.array(z.string().min(1)).min(2).max(16).optional(),
 });
 
@@ -107,12 +108,13 @@ export const updateBracketMatchSchema = z.object({
 });
 
 export const createJudgeScoreSchema = z.object({
-  disciplineId: z.enum(["clavados", "batalla-de-baile"]),
+  disciplineId: z.literal("dance-battle"),
   delegationId: z.string().min(1),
   judgeName: z.string().trim().min(2).max(60),
+  ritmo: z.number().min(1).max(10),
   creatividad: z.number().min(1).max(10),
-  secondCriterion: z.number().min(1).max(10),
-  thirdCriterion: z.number().min(1).max(10),
+  tecnica: z.number().min(1).max(10),
+  espectaculo: z.number().min(1).max(10),
 });
 
 export const createAnnouncementSchema = z.object({

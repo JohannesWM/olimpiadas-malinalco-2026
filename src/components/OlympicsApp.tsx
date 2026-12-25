@@ -93,10 +93,18 @@ export function OlympicsApp({
   const spotlight = liveItems[0] ?? nextUpcoming ?? state.schedule[0];
 
   const tabs: { id: TabId; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: "medallero", label: "Medallero", icon: <Trophy className="h-4 w-4" /> },
+    { id: "medallero", label: "Clasificación", icon: <Trophy className="h-4 w-4" /> },
     { id: "programa", label: "Programa", icon: <Calendar className="h-4 w-4" /> },
-    { id: "disciplinas", label: "16 Disciplinas", icon: <Medal className="h-4 w-4" /> },
-    { id: "delegaciones", label: "11 Delegaciones", icon: <Flag className="h-4 w-4" /> },
+    {
+      id: "disciplinas",
+      label: `${state.disciplines.length} Competencias`,
+      icon: <Medal className="h-4 w-4" />,
+    },
+    {
+      id: "delegaciones",
+      label: `${state.delegations.length} Equipos`,
+      icon: <Flag className="h-4 w-4" />,
+    },
     { id: "como-funciona", label: "¿Cómo funciona?", icon: <BookOpen className="h-4 w-4" /> },
     {
       id: "avisos",
@@ -127,7 +135,7 @@ export function OlympicsApp({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-                    I Olimpiadas Familiares · 25–26 Diciembre · Camper Club
+                    Olimpiadas Familiares · 26 Dic 2026 · 10:00–19:30
                   </span>
                 </div>
 
@@ -136,10 +144,12 @@ export function OlympicsApp({
                     Malinalco 2026
                   </h1>
                   <p className="mt-1.5 font-display text-sm font-extrabold uppercase tracking-[0.16em] text-[#161B18] sm:text-base">
-                    Arias / Salazar{" "}
-                    <span className="mx-1.5 text-[#CE1126]">·</span>
+                    {state.disciplines.length} competencias{" "}
+                    <span className="mx-1.5 text-[#CE1126]">/</span>
+                    {state.delegations.length} equipos{" "}
+                    <span className="mx-1.5 text-[#CE1126]">/</span>
                     <span className="font-semibold normal-case tracking-normal text-[#565F59]">
-                      Una familia. Once equipos. Que gane la familia.
+                      Una gran familia.
                     </span>
                   </p>
                 </div>
@@ -182,10 +192,10 @@ export function OlympicsApp({
               <div className="mt-6 grid grid-cols-4 divide-x divide-[#DED6C5] rounded-2xl border border-[#DED6C5] bg-[#F7F4EC]/75 py-3 text-center">
                 <div className="px-1.5">
                   <div className="font-display text-lg font-black tabular-nums text-[#006847] sm:text-xl">
-                    {state.summary.totalParticipants || 57}
+                    {state.summary.totalParticipants}
                   </div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[#565F59]">
-                    {state.summary.totalParticipants > 0 ? "Inscritos" : "Familiares"}
+                    Familiares
                   </div>
                 </div>
                 <div className="px-1.5">
@@ -206,10 +216,10 @@ export function OlympicsApp({
                 </div>
                 <div className="px-1.5">
                   <div className="font-display text-lg font-black tabular-nums text-[#006847] sm:text-xl">
-                    ${state.summary.totalPrizePoolMxn.toLocaleString("es-MX")}
+                    {state.summary.totalPointsAwarded.toLocaleString("es-MX")}
                   </div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[#565F59]">
-                    MXN Entr.
+                    Puntos
                   </div>
                 </div>
               </div>
@@ -436,7 +446,7 @@ export function OlympicsApp({
             ARIAS / SALAZAR · “Que gane la familia.”
           </p>
           <p className="text-[#F7F4EC]/80">
-            Malinalco 2026 · 25–26 Diciembre · Camper Club
+            Malinalco 2026 · 26 Diciembre · 10:00–19:30
           </p>
         </div>
       </footer>

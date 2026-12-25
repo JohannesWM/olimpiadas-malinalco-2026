@@ -77,12 +77,12 @@ export function ParticipantsAdminPanel({
 
   return (
     <div className="space-y-5">
-      {/* Draft Assistant & Team Capacity Summary */}
+      {/* Team & Player Management Summary */}
       <div className="space-y-4 rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-black text-[#006847]">
-              Asistente del Draft Olímpico ({participants.length} jugadores)
+              Gestión de Equipos y Jugadores ({participants.length} familiares)
             </h2>
             <p className="text-xs text-[#565F59]">
               {unassignedCount} sin equipo · {kidsCount} niños registrados · Capacidad total de equipos:{" "}

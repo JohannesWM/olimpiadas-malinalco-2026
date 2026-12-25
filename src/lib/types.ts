@@ -4,9 +4,13 @@ export type MedalType = "gold" | "silver" | "bronze";
 
 export type ScheduleStatus = "upcoming" | "live" | "completed" | "delayed";
 
-export type ScheduleDay = "viernes-25" | "sabado-26";
+export type ScheduleDay = "sabado-26";
 
-export type DisciplineCategory = "individual" | "grupal";
+export type DisciplineCategory =
+  | "individual"
+  | "equipo"
+  | "parejas-relevos"
+  | "abierta";
 
 export type DisciplineFormat =
   | "race"
@@ -15,18 +19,27 @@ export type DisciplineFormat =
   | "timed"
   | "judged"
   | "estimation"
-  | "endurance";
+  | "accuracy";
 
 export interface Delegation {
   id: string;
   name: string;
   shortName: string;
-  color: string; // Hex color for paliacate & accents
+  color: string; // Hex color for team badge & accents
   paliacateName: string;
   flagEmoji: string;
   captainName: string;
-  capacity: number; // Flexible team size (e.g. 5, 6, 7)
+  capacity: number;
   motto?: string;
+}
+
+export interface FootballAlliance {
+  id: string; // e.g. "futbol-azul"
+  name: string; // e.g. "AZUL"
+  shortName: string; // e.g. "AZUL"
+  color: string;
+  teamIds: [string, string];
+  label: string; // e.g. "Team 1 + Team 6"
 }
 
 export interface Participant {
@@ -36,7 +49,7 @@ export interface Participant {
   delegationId: string | null;
   ageGroup: "adulto" | "nino";
   isCaptain: boolean;
-  disciplineIds: string[]; // Disciplines the participant signed up for
+  disciplineIds: string[];
   createdAt: string;
 }
 
@@ -54,9 +67,9 @@ export interface Discipline {
   name: string;
   category: DisciplineCategory;
   block: string;
-  scheduledTime: string; // e.g., "09:00"
+  scheduledTime: string; // e.g., "10:00–10:20"
   durationMinutes: number;
-  teamSize: number | "all" | "open"; // 1 for ind, "open" for 3km, 2/3/4/"all" for grupal
+  teamSize: number | "all" | "open" | "combined";
   teamSizeLabel: string;
   format: DisciplineFormat;
   rulesSummary: string;
@@ -85,9 +98,9 @@ export interface MedalAward {
   disciplineId: string;
   delegationId: string;
   medal: MedalType;
-  participantIds: string[]; // Who competed for prize money calculation
+  participantIds: string[];
   participantNames: string[];
-  scoreLabel?: string; // e.g. "12:45 min", "2.15 m", "9.3 pts"
+  scoreLabel?: string;
   awardedAt: string;
   awardedBy: string;
 }
@@ -101,7 +114,8 @@ export interface BracketMatch {
   scoreA: string;
   scoreB: string;
   winnerId: string | null;
-  court?: string; // e.g. "Cancha 1" / "Cancha 2" for Pádel
+  court?: string;
+  scheduledTime?: string;
   nextMatchId?: string;
   nextSlot?: "A" | "B";
   loserNextMatchId?: string;
@@ -116,12 +130,13 @@ export interface DisciplineBracket {
 
 export interface JudgeScore {
   id: string;
-  disciplineId: "clavados" | "batalla-de-baile";
+  disciplineId: "dance-battle";
   delegationId: string;
-  judgeName: string; // Abuelo / Abuela name
+  judgeName: string; // e.g. "Juez IA"
+  ritmo: number; // 1-10
   creatividad: number; // 1-10
-  secondCriterion: number; // estilo (clavados) or coordinacion (baile) 1-10
-  thirdCriterion: number; // ejecucion (clavados) or entretenimiento (baile) 1-10
+  tecnica: number; // 1-10
+  espectaculo: number; // 1-10
   createdAt: string;
 }
 
@@ -157,7 +172,7 @@ export interface DelegationStanding {
   silver: number;
   bronze: number;
   totalMedals: number;
-  prizeMxn: number;
+  points: number; // Oro 100 pts, Plata 50 pts, Bronce 20 pts
   memberCount: number;
   awards: MedalAward[];
 }
@@ -172,7 +187,7 @@ export interface ParticipantStanding {
   silver: number;
   bronze: number;
   totalMedals: number;
-  prizeMxn: number;
+  points: number;
 }
 
 export interface JudgeRankingRow {
@@ -180,7 +195,7 @@ export interface JudgeRankingRow {
   isTied: boolean;
   delegation: Delegation;
   averageTotal: number;
-  tiebreakerAvg: number; // creatividad for clavados, entretenimiento for batalla-de-baile
+  tiebreakerAvg: number; // espectaculo avg
   judgeCount: number;
   scores: JudgeScore[];
 }
@@ -213,6 +228,6 @@ export interface PublicOlympicsState {
     totalDisciplines: number;
     completedDisciplines: number;
     totalMedalsAwarded: number;
-    totalPrizePoolMxn: number;
+    totalPointsAwarded: number;
   };
 }

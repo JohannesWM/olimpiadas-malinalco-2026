@@ -6,16 +6,13 @@ import Link from "next/link";
 import {
   ArrowRight,
   Calendar,
-  CheckCircle2,
   Clock,
-  Coins,
   GitBranch,
   HelpCircle,
   MapPin,
   Medal,
   Radio,
-  ShieldCheck,
-  Shuffle,
+  Trophy,
   Tv,
   UserPlus,
   Users,
@@ -25,13 +22,13 @@ import {
   DEFAULT_DISCIPLINES,
   DEFAULT_PARTICIPANT_NAMES,
   DEFAULT_SCHEDULE,
-  DRAFT_RULES,
-  ORGANIZATION_CHECKLIST,
+  FOOTBALL_ALLIANCES,
+  OFFICIAL_QUARTER_PAIRINGS,
+  PARTICIPATION_MODES,
 } from "@/lib/constants";
 import type {
   Discipline,
   DisciplineCategory,
-  ScheduleDay,
   ScheduleItem,
   ScheduleStatus,
 } from "@/lib/types";
@@ -46,43 +43,22 @@ interface InfoGuideViewProps {
   onNavigateTab?: (tab: "medallero" | "programa" | "disciplinas" | "delegaciones") => void;
 }
 
-const HOW_IT_WORKS_STEPS = [
-  {
-    step: "01",
-    title: "Regístrate solo con tu nombre",
-    description:
-      "Sin contraseñas ni trámites. Presiona «Entrar», elige tu nombre de la lista confirmada (o escribe el tuyo) y tu cuenta queda lista al instante.",
-  },
-  {
-    step: "02",
-    title: "Viernes 25 · El Draft Olímpico (18:00)",
-    description:
-      "Se sortean los capitanes y el orden serpiente para formar los equipos mixtos con todas las generaciones y repartir los paliacates.",
-  },
-  {
-    step: "03",
-    title: "Elige tu delegación y pruebas",
-    description:
-      "Desde tu panel personal selecciona tu delegación (con su nombre, bandera y paliacate) y apúntate a las pruebas que quieras. Competir es voluntario.",
-  },
-  {
-    step: "04",
-    title: "Sigue el Medallero en Vivo o en TV",
-    description:
-      "Durante todo el sábado 26 consulta horarios, cuadros de eliminación, calificaciones de los abuelos y el Medallero en vivo o en el Modo TV.",
-  },
+const QUICK_NAV = [
+  { href: "#espiritu", label: "01 Resumen" },
+  { href: "#participar", label: "02 Cómo participar" },
+  { href: "#programa-completo", label: "03 Programa 10:00–19:30" },
+  { href: "#disciplinas-completas", label: "04 Las 16 Competencias" },
+  { href: "#cuadros-oficiales", label: "05 Cuadros y Fútbol" },
+  { href: "#clasificacion", label: "06 Puntuación" },
+  { href: "#faq", label: "07 Preguntas" },
 ];
 
-const QUICK_NAV = [
-  { href: "#espiritu", label: "01 Espíritu" },
-  { href: "#pasos", label: "02 Cómo participar" },
-  { href: "#draft", label: "03 El Draft" },
-  { href: "#programa-completo", label: "04 Programa completo" },
-  { href: "#disciplinas-completas", label: "05 16 Disciplinas" },
-  { href: "#premiacion", label: "06 Podio y Premios" },
-  { href: "#seguridad", label: "07 Seguridad" },
-  { href: "#faq", label: "08 Preguntas" },
-];
+const CATEGORY_LABELS: Record<DisciplineCategory, string> = {
+  individual: "Individual",
+  equipo: "1 por equipo",
+  "parejas-relevos": "Parejas / Relevos",
+  abierta: "Abierta",
+};
 
 const STATUS_BADGE: Record<ScheduleStatus, { label: string; className: string }> = {
   live: {
@@ -105,24 +81,24 @@ const STATUS_BADGE: Record<ScheduleStatus, { label: string; className: string }>
 
 const FAQS = [
   {
-    q: "¿Es obligatorio competir en todas las pruebas?",
-    a: "No. Todos los familiares pertenecen a una delegación, pero competir es 100% voluntario. Tampoco hay límite de pruebas por persona y un equipo puede omitir cualquier disciplina.",
+    q: "¿Cómo se decide al equipo ganador?",
+    a: "Cada medalla suma puntos para su equipo: Oro = 100 pts, Plata = 50 pts y Bronce = 20 pts. Gana el equipo con mayor puntuación total al cierre de la jornada.",
   },
   {
-    q: "¿Cómo participan los niños y las distintas generaciones?",
-    a: "En el Draft Olímpico se busca repartir idealmente a los niños entre distintos equipos y equilibrar edades y movilidad para que todas las generaciones disfruten y sumen.",
+    q: "¿Cómo funcionan las pruebas en paralelo (Pádel + Bádminton)?",
+    a: "De 17:30 a 19:00 se disputan Pádel y Bádminton al mismo tiempo (2 representantes por equipo en cada prueba). Sugerencia oficial: los familiares de mayor edad pueden participar en Bádminton mientras los más jóvenes juegan Pádel, según sus preferencias.",
   },
   {
-    q: "¿Cómo se calculan las medallas y premios en MXN?",
-    a: "Cada podio otorga $100 MXN (Oro), $50 MXN (Plata) y $20 MXN (Bronce) por participante que compitió en esa prueba. En el Medallero general cada podio grupal cuenta una sola vez.",
+    q: "¿Cómo funcionan los equipos combinados de Fútbol?",
+    a: "Se forman 4 combinados de dos equipos: AZUL (T1+T6), ROJO (T3+T8), VERDE (T2+T5) y AMARILLO (T4+T7). Cada combinado elige 7 jugadores para partidos 7 contra 7 de dos tiempos de 7 minutos.",
   },
   {
-    q: "¿Qué pasa si hay empate en el primer lugar del medallero?",
-    a: "El orden oficial es por Oros, luego Platas y luego Bronces. Si persiste un empate total al final de la jornada, se declara campeonato compartido.",
+    q: "¿Cómo se califica el Dance Battle?",
+    a: "Participación abierta con 2 minutos por baile. La IA juzga de 1 a 10 en cuatro criterios: ritmo, creatividad, técnica y espectáculo (desempate por espectáculo).",
   },
   {
-    q: "¿Cómo funciona la vista de TV en Camper Club?",
-    a: "La ruta /tv (botón «Modo TV» arriba) muestra un tablero de alto contraste en verde olímpico con rotación automática de medallero, programa en vivo, cuadros y avisos, pensado para proyectarse por HDMI.",
+    q: "¿Cómo funciona la vista de TV?",
+    a: "El botón «Modo TV» abre /tv: un tablero en verde olímpico con rotación automática de la clasificación por puntos, programa en vivo, cuadros, calificaciones IA y avisos oficiales.",
   },
 ];
 
@@ -134,41 +110,19 @@ export function InfoGuideView({
   onOpenAuth,
   onNavigateTab,
 }: InfoGuideViewProps) {
-  const [dayFilter, setDayFilter] = useState<"all" | ScheduleDay>("all");
   const [discFilter, setDiscFilter] = useState<"all" | DisciplineCategory>("all");
-
-  const filteredSchedule =
-    dayFilter === "all"
-      ? schedule
-      : schedule.filter((item) => item.day === dayFilter);
-
-  const scheduleGroups: {
-    key: string;
-    dayLabel: string;
-    block: string;
-    items: ScheduleItem[];
-  }[] = [];
-  for (const item of filteredSchedule) {
-    const key = `${item.day}-${item.block}`;
-    let group = scheduleGroups.find((g) => g.key === key);
-    if (!group) {
-      group = { key, dayLabel: item.dayLabel, block: item.block, items: [] };
-      scheduleGroups.push(group);
-    }
-    group.items.push(item);
-  }
 
   const filteredDisciplines =
     discFilter === "all"
       ? disciplines
       : disciplines.filter((d) => d.category === discFilter);
 
-  const indCount = disciplines.filter((d) => d.category === "individual").length;
-  const grpCount = disciplines.filter((d) => d.category === "grupal").length;
+  const labelFor = (id: string) =>
+    id.replace("team-", "Team ");
 
   return (
     <div className="space-y-8">
-      {/* Quick Section Jump Bar */}
+      {/* Quick Jump Nav */}
       <nav
         aria-label="Índice de la guía"
         className="flex flex-wrap gap-1.5 rounded-2xl border border-[#DED6C5] bg-white p-2.5 shadow-xs"
@@ -191,13 +145,13 @@ export function InfoGuideView({
       >
         <div className="border-b border-[#DED6C5] bg-[#F7F4EC] px-6 py-4">
           <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-            01 / Espíritu Olímpico · Arias / Salazar
+            01 / Malinalco · 26 Dic 2026
           </p>
           <h2 className="mt-1 font-display text-2xl font-black tracking-tight text-[#006847] sm:text-3xl">
-            Una familia. {delegationCount} equipos.
+            16 competencias / {delegationCount} equipos / Una gran familia
           </h2>
           <p className="mt-1 text-sm text-[#565F59]">
-            Deporte, ingenio y diversión para todas las generaciones en Camper Club, Malinalco (25–26 de diciembre de 2026).
+            Jornada única de 10:00 a 19:30. Cada equipo nombra a su capitán y suma puntos en cada podio.
           </p>
         </div>
 
@@ -210,7 +164,7 @@ export function InfoGuideView({
               Familiares
             </div>
             <p className="mt-1 text-xs leading-relaxed text-[#565F59]">
-              Todos pertenecen a una delegación desde el Viernes 25; competir en las pruebas es completamente voluntario.
+              Distribuidos en 8 equipos (cuatro equipos de 7 personas y cuatro de 8 personas).
             </p>
           </div>
           <div className="p-6">
@@ -218,10 +172,10 @@ export function InfoGuideView({
               {delegationCount}
             </div>
             <div className="mt-1 font-display text-sm font-extrabold uppercase tracking-wide text-[#161B18]">
-              Delegaciones
+              Equipos
             </div>
             <p className="mt-1 text-xs leading-relaxed text-[#565F59]">
-              Equipos mixtos con todas las edades. Cada delegación cuenta con nombre propio, bandera y paliacate de color.
+              Teams 1 al 8 ya conformados con color propio. Cada uno nombra a su capitán.
             </p>
           </div>
           <div className="p-6">
@@ -229,27 +183,27 @@ export function InfoGuideView({
               {disciplines.length}
             </div>
             <div className="mt-1 font-display text-sm font-extrabold uppercase tracking-wide text-[#161B18]">
-              Disciplinas
+              Competencias
             </div>
             <p className="mt-1 text-xs leading-relaxed text-[#565F59]">
-              {indCount} pruebas individuales y {grpCount} grupales. Una disciplina a la vez para disfrutar juntos (salvo 2 partidos simultáneos de Pádel).
+              Desde Piedra, papel o tijera hasta Fútbol 7 vs 7, Pádel, Bádminton y Dance Battle juzgado por IA.
             </p>
           </div>
         </div>
       </section>
 
-      {/* 02 / Cómo funciona paso a paso */}
+      {/* 02 / Cómo Participar */}
       <section
-        id="pasos"
+        id="participar"
         className="scroll-mt-24 rounded-2xl border border-[#DED6C5] bg-white p-6 shadow-xs"
       >
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EFEAD9] pb-4">
           <div>
             <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-              02 / Guía Rápida de la Plataforma
+              02 / Modalidades Oficiales
             </p>
             <h2 className="mt-1 font-display text-2xl font-black text-[#006847]">
-              ¿Cómo funciona paso a paso?
+              Cómo participar
             </h2>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -274,90 +228,26 @@ export function InfoGuideView({
         </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {HOW_IT_WORKS_STEPS.map((item) => (
+          {PARTICIPATION_MODES.map((m, idx) => (
             <div
-              key={item.step}
-              className="flex flex-col justify-between rounded-xl border border-[#DED6C5] bg-[#F7F4EC]/60 p-4"
+              key={m.title}
+              className="rounded-xl border border-[#DED6C5] bg-[#F7F4EC]/60 p-4"
             >
-              <div>
-                <span className="inline-block font-display text-xl font-black tabular-nums text-[#CE1126]">
-                  {item.step}
-                </span>
-                <h3 className="mt-1 font-display text-base font-extrabold text-[#006847]">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#565F59]">
-                  {item.description}
-                </p>
-              </div>
+              <span className="font-display text-xs font-black text-[#CE1126]">
+                0{idx + 1}
+              </span>
+              <h3 className="mt-1 font-display text-base font-black text-[#006847]">
+                {m.title}
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#565F59]">
+                {m.description}
+              </p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* 03 / El Draft Olímpico + Editorial Photo */}
-      <section
-        id="draft"
-        className="scroll-mt-24 overflow-hidden rounded-2xl border border-[#DED6C5] bg-white shadow-xs"
-      >
-        <div className="grid lg:grid-cols-12">
-          <div className="p-6 lg:col-span-7">
-            <div className="flex items-center gap-2">
-              <Shuffle className="h-4 w-4 text-[#CE1126]" />
-              <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-                03 / Viernes 25 · 18:00 · El Draft Olímpico
-              </p>
-            </div>
-            <h2 className="mt-1 font-display text-2xl font-black text-[#006847]">
-              Elige a tu delegación: orden serpiente
-            </h2>
-            <p className="mt-1 text-xs text-[#565F59]">
-              Los capitanes seleccionan en orden serpiente al resto de la familia. Cada equipo define su nombre, bandera y paliacate de color antes de inscribir representantes.
-            </p>
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {DRAFT_RULES.map((rule) => (
-                <div
-                  key={rule.number}
-                  className="rounded-xl border border-[#DED6C5] bg-[#F7F4EC]/70 p-3.5"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-xs font-black text-[#CE1126]">
-                      {rule.number}
-                    </span>
-                    <h3 className="font-display text-sm font-extrabold text-[#161B18]">
-                      {rule.title}
-                    </h3>
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-[#565F59]">
-                    {rule.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="relative min-h-[240px] border-t border-[#DED6C5] bg-[#EFEAD9] lg:col-span-5 lg:border-l lg:border-t-0">
-            <Image
-              src="/images/malinalco-draft.jpg"
-              alt="Paliacates mexicanos de colores y fichas de madera para el Draft Olímpico en Malinalco"
-              fill
-              sizes="(max-width: 1024px) 100vw, 42vw"
-              className="object-cover"
-            />
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#003B28]/90 via-[#003B28]/55 to-transparent p-4 text-white">
-              <p className="font-display text-xs font-extrabold uppercase tracking-wider text-[#F7F4EC]">
-                Programa del Viernes 25
-              </p>
-              <p className="mt-0.5 text-xs text-[#F7F4EC]/90">
-                18:00 Capitanes · 18:10 Sorteo serpiente · 18:45 Nombre y paliacate · 19:00 Inscripciones · 19:30 Cuadros
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 04 / Programa Completo (Todos los eventos con horario y ubicación) */}
+      {/* 03 / Programa Oficial (10:00–19:30) */}
       <section
         id="programa-completo"
         className="scroll-mt-24 rounded-2xl border border-[#DED6C5] bg-white p-6 shadow-xs"
@@ -365,117 +255,76 @@ export function InfoGuideView({
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#EFEAD9] pb-4">
           <div>
             <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-              04 / Programa Completo · Viernes 25 y Sábado 26
+              03 / Programa Oficial · 26 Dic 2026
             </p>
             <h2 className="mt-1 font-display text-2xl font-black text-[#006847]">
-              Todos los eventos y horarios
+              Agenda completa (10:00–19:30)
             </h2>
-            <p className="mt-1 text-xs text-[#565F59]">
-              Horarios estimados sujetos al ritmo real de las competencias · 08:30 Inauguración con pebetero por la Yaya hasta la Cena y Fiesta Familiar.
-            </p>
           </div>
-
-          <div className="inline-flex rounded-xl border border-[#DED6C5] bg-[#F7F4EC] p-1 text-xs font-bold">
-            {[
-              { id: "all", label: "Todos" },
-              { id: "viernes-25", label: "Viernes 25" },
-              { id: "sabado-26", label: "Sábado 26" },
-            ].map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setDayFilter(opt.id as "all" | ScheduleDay)}
-                className={`rounded-lg px-3 py-1.5 transition ${
-                  dayFilter === opt.id
-                    ? "bg-[#006847] text-white shadow-xs"
-                    : "text-[#565F59] hover:text-[#161B18]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#DED6C5] bg-[#F7F4EC] px-3 py-1.5 text-xs font-bold text-[#006847]">
+            <Calendar className="h-3.5 w-3.5 text-[#CE1126]" />
+            17 bloques en el día
+          </span>
         </div>
 
-        <div className="mt-5 space-y-4">
-          {scheduleGroups.map((group) => (
-            <div
-              key={group.key}
-              className="overflow-hidden rounded-xl border border-[#DED6C5]"
-            >
-              <div className="flex items-center justify-between border-b border-[#DED6C5] bg-[#F7F4EC] px-4 py-2.5">
-                <div className="flex items-center gap-2">
-                  <Calendar className="h-3.5 w-3.5 text-[#CE1126]" />
-                  <span className="font-display text-xs font-extrabold uppercase tracking-wider text-[#CE1126]">
-                    {group.dayLabel}
+        <div className="mt-4 divide-y divide-[#EFEAD9] overflow-hidden rounded-xl border border-[#DED6C5]">
+          {schedule.map((item) => {
+            const badge = STATUS_BADGE[item.status];
+            return (
+              <div
+                key={item.id}
+                className={`flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
+                  item.status === "live"
+                    ? "bg-[#CE1126]/5"
+                    : item.block === "Descanso" || item.block === "Clausura"
+                    ? "bg-[#FDF7E7]/60"
+                    : "bg-white"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DED6C5] bg-[#F7F4EC] px-2.5 py-1 font-display text-xs font-extrabold tabular-nums text-[#161B18]">
+                    <Clock className="h-3 w-3 text-[#CE1126]" />
+                    {item.time}
                   </span>
-                  <span className="text-[#DED6C5]">·</span>
-                  <h3 className="font-display text-xs font-extrabold text-[#006847] sm:text-sm">
-                    {group.block}
-                  </h3>
-                </div>
-                <span className="text-[11px] font-semibold text-[#565F59]">
-                  {group.items.length} evento{group.items.length > 1 ? "s" : ""}
-                </span>
-              </div>
-
-              <div className="divide-y divide-[#EFEAD9] bg-white">
-                {group.items.map((item) => {
-                  const badge = STATUS_BADGE[item.status];
-                  return (
-                    <div
-                      key={item.id}
-                      className={`flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
-                        item.status === "live" ? "bg-[#CE1126]/5" : ""
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DED6C5] bg-[#F7F4EC] px-2 py-1 font-display text-xs font-extrabold tabular-nums text-[#161B18]">
-                          <Clock className="h-3 w-3 text-[#CE1126]" />
-                          {item.time}
-                        </span>
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="font-display text-sm font-bold text-[#161B18]">
-                              {item.title}
-                            </h4>
-                            <span
-                              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${badge.className}`}
-                            >
-                              {item.status === "live" && (
-                                <Radio className="h-2.5 w-2.5" />
-                              )}
-                              {badge.label}
-                            </span>
-                          </div>
-                          {item.subtitle && (
-                            <p className="mt-0.5 text-xs text-[#565F59]">
-                              {item.subtitle}
-                            </p>
-                          )}
-                          {item.liveNote && (
-                            <p className="mt-1 inline-block rounded border border-[#A87917]/30 bg-[#FDF7E7] px-2 py-0.5 text-[11px] font-semibold text-[#161B18]">
-                              Nota: {item.liveNote}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      {item.location && (
-                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#565F59]">
-                          <MapPin className="h-3.5 w-3.5 text-[#006847]" />
-                          {item.location}
-                        </span>
-                      )}
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="font-display text-sm font-bold text-[#161B18]">
+                        {item.title}
+                      </h4>
+                      <span
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${badge.className}`}
+                      >
+                        {item.status === "live" && (
+                          <Radio className="h-2.5 w-2.5" />
+                        )}
+                        {badge.label}
+                      </span>
                     </div>
-                  );
-                })}
+                    {item.subtitle && (
+                      <p className="mt-0.5 text-xs text-[#565F59]">
+                        {item.subtitle}
+                      </p>
+                    )}
+                    {item.liveNote && (
+                      <p className="mt-1 inline-block rounded border border-[#A87917]/30 bg-[#FDF7E7] px-2 py-0.5 text-[11px] font-semibold text-[#161B18]">
+                        Nota: {item.liveNote}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {item.location && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#565F59]">
+                    <MapPin className="h-3.5 w-3.5 text-[#006847]" />
+                    {item.location}
+                  </span>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
-      {/* 05 / Las 16 Disciplinas Oficiales (Reglas, duración y desempates) */}
+      {/* 04 / Las 16 Competencias Oficiales */}
       <section
         id="disciplinas-completas"
         className="scroll-mt-24 rounded-2xl border border-[#DED6C5] bg-white p-6 shadow-xs"
@@ -483,28 +332,27 @@ export function InfoGuideView({
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#EFEAD9] pb-4">
           <div>
             <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-              05 / Reglamento de Pruebas
+              04 / Reglamento Oficial
             </p>
             <h2 className="mt-1 font-display text-2xl font-black text-[#006847]">
-              Las {disciplines.length} Disciplinas Oficiales
+              Las {disciplines.length} competencias
             </h2>
-            <p className="mt-1 text-xs text-[#565F59]">
-              {indCount} pruebas individuales y {grpCount} grupales · Reglas exactas, cupo por equipo, tiempos estimados y criterios de desempate.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl border border-[#DED6C5] bg-[#F7F4EC] p-1 text-xs font-bold">
+            <div className="flex flex-wrap gap-1 rounded-xl border border-[#DED6C5] bg-[#F7F4EC] p-1 text-xs font-bold">
               {[
-                { id: "all", label: `Todas (${disciplines.length})` },
-                { id: "individual", label: `Individuales (${indCount})` },
-                { id: "grupal", label: `Grupales (${grpCount})` },
+                { id: "all", label: "Todas" },
+                { id: "individual", label: "Individual" },
+                { id: "equipo", label: "1 por equipo" },
+                { id: "parejas-relevos", label: "Parejas / Relevos" },
+                { id: "abierta", label: "Abierta" },
               ].map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setDiscFilter(opt.id as "all" | DisciplineCategory)}
-                  className={`rounded-lg px-3 py-1.5 transition ${
+                  className={`rounded-lg px-2.5 py-1.5 transition ${
                     discFilter === opt.id
                       ? "bg-[#006847] text-white shadow-xs"
                       : "text-[#565F59] hover:text-[#161B18]"
@@ -549,23 +397,17 @@ export function InfoGuideView({
                     </p>
                   </div>
                 </div>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                    disc.category === "individual"
-                      ? "bg-[#006847]/12 text-[#006847]"
-                      : "bg-[#CE1126]/12 text-[#CE1126]"
-                  }`}
-                >
-                  {disc.category}
+                <span className="rounded-full bg-[#006847]/10 px-2 py-0.5 text-[10px] font-bold uppercase text-[#006847]">
+                  {CATEGORY_LABELS[disc.category]}
                 </span>
               </div>
 
               <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] font-semibold text-[#565F59]">
-                <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 border border-[#DED6C5]">
+                <span className="inline-flex items-center gap-1 rounded border border-[#DED6C5] bg-white px-2 py-0.5">
                   <Clock className="h-3 w-3 text-[#CE1126]" />
-                  {disc.scheduledTime} ({disc.durationMinutes} min)
+                  {disc.scheduledTime}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 border border-[#DED6C5]">
+                <span className="inline-flex items-center gap-1 rounded border border-[#DED6C5] bg-white px-2 py-0.5">
                   <Users className="h-3 w-3 text-[#006847]" />
                   {disc.teamSizeLabel}
                 </span>
@@ -573,9 +415,6 @@ export function InfoGuideView({
 
               <p className="mt-2.5 text-xs leading-relaxed text-[#161B18]">
                 {disc.rulesSummary}
-              </p>
-              <p className="mt-1.5 text-[11px] text-[#565F59]">
-                <strong className="text-[#161B18]">Desempate:</strong> {disc.tiebreaker}
               </p>
               {disc.notes && (
                 <p className="mt-1.5 rounded-lg border border-[#A87917]/30 bg-[#FDF7E7] px-2.5 py-1 text-[11px] font-medium text-[#161B18]">
@@ -587,140 +426,143 @@ export function InfoGuideView({
         </div>
       </section>
 
-      {/* 06 / Camino al Podio, Jueces y Premiación + Medals Photo */}
-      <div id="premiacion" className="scroll-mt-24 grid gap-6 lg:grid-cols-12">
-        <section className="rounded-2xl border border-[#DED6C5] bg-white p-6 shadow-xs lg:col-span-6">
-          <div className="flex items-center gap-2">
-            <GitBranch className="h-4 w-4 text-[#006847]" />
-            <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-              06 / Torneos y Jueces
-            </p>
-          </div>
-          <h2 className="mt-1 font-display text-xl font-black text-[#006847]">
-            El camino al podio
-          </h2>
+      {/* 05 / Cuadros Oficiales y Fútbol 7 vs 7 */}
+      <section
+        id="cuadros-oficiales"
+        className="scroll-mt-24 rounded-2xl border border-[#DED6C5] bg-white p-6 shadow-xs"
+      >
+        <div className="flex items-center gap-2">
+          <GitBranch className="h-4 w-4 text-[#006847]" />
+          <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
+            05 / Cruces Oficiales
+          </p>
+        </div>
+        <h2 className="mt-1 font-display text-2xl font-black text-[#006847]">
+          Cuadros de eliminación y Fútbol 7 vs 7
+        </h2>
 
-          <div className="mt-4 rounded-xl bg-[#006847] p-4 text-center font-display text-sm font-extrabold tracking-wide text-white">
-            11 inscritos → 8 cuartos → 4 semifinal → 2 final (o cuadro directo según equipos)
-          </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {(
+            [
+              { id: "piedra-papel-tijera", name: "Piedra, papel o tijera (10:00–10:20)" },
+              { id: "lanzacostales", name: "Lanzacostales (11:15–11:55)" },
+              { id: "padel", name: "Pádel · en paralelo (17:30–19:00)" },
+              { id: "badminton", name: "Bádminton · en paralelo (17:30–19:00)" },
+            ] as const
+          ).map((b) => (
+            <div
+              key={b.id}
+              className="rounded-xl border border-[#DED6C5] bg-[#F7F4EC]/60 p-4"
+            >
+              <h3 className="font-display text-sm font-black text-[#006847]">
+                {b.name}
+              </h3>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                {OFFICIAL_QUARTER_PAIRINGS[b.id].map(([a, c], idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-[#DED6C5] bg-white px-2.5 py-1.5 font-semibold text-[#161B18]"
+                  >
+                    <span className="mr-1 font-bold text-[#CE1126]">C{idx + 1}:</span>
+                    {labelFor(a)} vs {labelFor(c)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
 
-          <ul className="mt-4 space-y-2.5 text-xs leading-relaxed text-[#565F59]">
-            <li>
-              • <strong className="text-[#161B18]">Eliminación directa:</strong> Cruces por sorteo con partido por el bronce entre los perdedores de semifinales.
-            </li>
-            <li>
-              • <strong className="text-[#161B18]">Clavados y Batalla de baile:</strong> Promedio de calificaciones (1–10) otorgadas por los abuelos; desempate por creatividad (clavados) o entretenimiento (baile).
-            </li>
-            <li>
-              • <strong className="text-[#161B18]">Estimación (5 retos):</strong> Dulces en frasco, peso, distancia, 60 segundos y longitud de cuerda, sin celulares ni instrumentos. Desempate: reto extra.
-            </li>
-            <li>
-              • <strong className="text-[#161B18]">Ingeniería naval:</strong> 10 min de construcción con materiales idénticos, 15 min de observación y desempate con papel menor sin peso.
-            </li>
-          </ul>
-        </section>
-
-        <section className="overflow-hidden rounded-2xl border border-[#DED6C5] bg-white shadow-xs lg:col-span-6">
-          <div className="relative h-44 w-full overflow-hidden border-b border-[#DED6C5] bg-[#EFEAD9]">
-            <Image
-              src="/images/malinalco-medals.jpg"
-              alt="Medallas de oro, plata y bronce con listones verde y rojo sobre piedra volcánica mexicana"
-              fill
-              sizes="(max-width: 1024px) 100vw, 50vw"
-              className="object-cover"
-            />
+        <div className="mt-4 rounded-xl border border-[#006847]/30 bg-[#006847]/5 p-4">
+          <h3 className="font-display text-sm font-black text-[#006847]">
+            ⚽ Torneo de Fútbol (7 contra 7 · 2 tiempos de 7 minutos · 16:00–17:30)
+          </h3>
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {FOOTBALL_ALLIANCES.map((a) => (
+              <div
+                key={a.id}
+                className="rounded-lg border border-[#DED6C5] bg-white p-3 text-xs"
+              >
+                <div className="flex items-center gap-2 font-display font-black text-[#161B18]">
+                  <span
+                    className="h-3 w-3 rounded-full"
+                    style={{ backgroundColor: a.color }}
+                  />
+                  {a.name}
+                </div>
+                <p className="mt-1 font-semibold text-[#565F59]">{a.label}</p>
+              </div>
+            ))}
           </div>
-          <div className="p-6">
+          <p className="mt-3 text-xs text-[#565F59]">
+            <strong className="text-[#161B18]">Semifinal 1 (16:00):</strong> AZUL vs ROJO ·{" "}
+            <strong className="text-[#161B18]">Semifinal 2 (16:20):</strong> VERDE vs AMARILLO ·{" "}
+            <strong className="text-[#161B18]">Bronce (16:40)</strong> ·{" "}
+            <strong className="text-[#161B18]">Final (17:00)</strong>.
+          </p>
+        </div>
+      </section>
+
+      {/* 06 / Clasificación por Puntos */}
+      <section
+        id="clasificacion"
+        className="scroll-mt-24 overflow-hidden rounded-2xl border border-[#DED6C5] bg-white shadow-xs"
+      >
+        <div className="grid lg:grid-cols-12">
+          <div className="p-6 lg:col-span-7">
             <div className="flex items-center gap-2">
-              <Coins className="h-4 w-4 text-[#A87917]" />
+              <Trophy className="h-4 w-4 text-[#A87917]" />
               <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-                07 / Premiación · Sábado 26 · 20:10
+                06 / Clasificación Oficial · 19:30 Premiación
               </p>
             </div>
-            <h2 className="mt-1 font-display text-xl font-black text-[#006847]">
-              El Medallero Olímpico
+            <h2 className="mt-1 font-display text-2xl font-black text-[#006847]">
+              Gana el equipo con mayor puntuación total
             </h2>
 
-            <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-              <div className="rounded-xl border border-[#A87917]/30 bg-[#FDF7E7] p-3">
+            <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+              <div className="rounded-xl border border-[#A87917]/35 bg-[#FDF7E7] p-4">
                 <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold uppercase text-[#A87917]">
                   <MedalDot type="gold" /> Oro
                 </div>
-                <div className="mt-1 font-display text-xl font-black tabular-nums text-[#161B18]">
-                  $100
-                </div>
-                <div className="text-[11px] font-medium text-[#565F59]">
-                  MXN / persona
+                <div className="mt-1 font-display text-2xl font-black tabular-nums text-[#161B18]">
+                  100 pts
                 </div>
               </div>
-              <div className="rounded-xl border border-[#DED6C5] bg-[#F2F4F3] p-3">
+              <div className="rounded-xl border border-[#DED6C5] bg-[#F2F4F3] p-4">
                 <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold uppercase text-[#5F6E6A]">
                   <MedalDot type="silver" /> Plata
                 </div>
-                <div className="mt-1 font-display text-xl font-black tabular-nums text-[#161B18]">
-                  $50
-                </div>
-                <div className="text-[11px] font-medium text-[#565F59]">
-                  MXN / persona
+                <div className="mt-1 font-display text-2xl font-black tabular-nums text-[#161B18]">
+                  50 pts
                 </div>
               </div>
-              <div className="rounded-xl border border-[#A4522A]/30 bg-[#FBF2ED] p-3">
+              <div className="rounded-xl border border-[#A4522A]/35 bg-[#FBF2ED] p-4">
                 <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold uppercase text-[#A4522A]">
                   <MedalDot type="bronze" /> Bronce
                 </div>
-                <div className="mt-1 font-display text-xl font-black tabular-nums text-[#161B18]">
-                  $20
-                </div>
-                <div className="text-[11px] font-medium text-[#565F59]">
-                  MXN / persona
+                <div className="mt-1 font-display text-2xl font-black tabular-nums text-[#161B18]">
+                  20 pts
                 </div>
               </div>
             </div>
 
             <p className="mt-4 text-xs leading-relaxed text-[#565F59]">
-              <strong className="text-[#161B18]">96 medallas base / $5,440 MXN.</strong> Solo quienes compiten reciben premio. En el medallero oficial cada podio grupal cuenta una vez, ordenado por Oros, Platas y Bronces. Empate total: campeonato compartido.
+              En pruebas con equipos combinados (Fútbol), ambos equipos del combinado reciben los puntos correspondientes al podio alcanzado. Desempate en la tabla general: mayor número de Oros, luego Platas y luego Bronces.
             </p>
           </div>
-        </section>
-      </div>
-
-      {/* 08 / Organización y Seguridad */}
-      <section
-        id="seguridad"
-        className="scroll-mt-24 rounded-2xl border border-[#DED6C5] bg-white p-6 shadow-xs"
-      >
-        <div className="flex items-center gap-2.5">
-          <ShieldCheck className="h-5 w-5 text-[#006847]" />
-          <div>
-            <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-              08 / Logística y Seguridad
-            </p>
-            <h2 className="font-display text-xl font-black text-[#006847]">
-              Todo listo en Camper Club
-            </h2>
+          <div className="relative min-h-[200px] border-t border-[#DED6C5] bg-[#EFEAD9] lg:col-span-5 lg:border-l lg:border-t-0">
+            <Image
+              src="/images/malinalco-medals.jpg"
+              alt="Medallas de oro, plata y bronce sobre piedra volcánica mexicana"
+              fill
+              sizes="(max-width: 1024px) 100vw, 42vw"
+              className="object-cover"
+            />
           </div>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {ORGANIZATION_CHECKLIST.map((item) => (
-            <div
-              key={item.number}
-              className="flex items-start gap-3 rounded-xl border border-[#DED6C5] bg-[#F7F4EC]/60 p-4"
-            >
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#006847]" />
-              <div>
-                <h3 className="font-display text-sm font-extrabold text-[#161B18]">
-                  {item.number} · {item.title}
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#565F59]">
-                  {item.items}
-                </p>
-              </div>
-            </div>
-          ))}
         </div>
       </section>
 
-      {/* 09 / Preguntas Frecuentes */}
+      {/* 07 / Preguntas Frecuentes */}
       <section
         id="faq"
         className="scroll-mt-24 rounded-2xl border border-[#DED6C5] bg-white p-6 shadow-xs"
@@ -729,7 +571,7 @@ export function InfoGuideView({
           <HelpCircle className="mt-1 h-5 w-5 shrink-0 text-[#CE1126]" />
           <div>
             <p className="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#CE1126]">
-              09 / Dudas Comunes
+              07 / Dudas Comunes
             </p>
             <h2 className="font-display text-xl font-black text-[#006847]">
               Preguntas frecuentes de la familia

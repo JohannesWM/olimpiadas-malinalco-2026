@@ -38,12 +38,10 @@ describe("auth utilities", () => {
     expect(verified?.userId).toBe("admin-johannes-w");
     expect(verified?.role).toBe("admin");
 
-    // Tampered signature
     const [payload, sig] = token.split(".");
     const badSig = sig.slice(0, -1) + (sig.endsWith("A") ? "B" : "A");
     expect(verifySessionToken(`${payload}.${badSig}`)).toBeNull();
 
-    // Tampered payload
     const fakePayload = Buffer.from(
       JSON.stringify({
         userId: "admin-johannes-w",
@@ -54,7 +52,6 @@ describe("auth utilities", () => {
     ).toString("base64url");
     expect(verifySessionToken(`${fakePayload}.${sig}`)).toBeNull();
 
-    // Expired token
     const expired = signSessionToken(
       { userId: "u1", name: "Test", role: "participant" },
       -10
@@ -89,31 +86,58 @@ describe("auth utilities", () => {
     expect(verifyPassword("Administrator101!@#", luis!.passwordHash)).toBe(true);
   });
 
-  it("seeds all 56 confirmed participants without Dana, Matias, Gabriel, Gabriela or name collisions", () => {
+  it("seeds all 60 assigned participants across Teams 1–8 with no name or admin collisions", () => {
     const db = createInitialDatabase();
-    expect(db.participants).toHaveLength(56);
+    expect(db.version).toBe(2);
+    expect(db.delegations).toHaveLength(8);
+    expect(db.disciplines).toHaveLength(16);
+    expect(db.brackets).toHaveLength(5);
+    expect(db.participants).toHaveLength(60);
+
+    const expectedCounts: Record<string, number> = {
+      "team-1": 7,
+      "team-2": 8,
+      "team-3": 8,
+      "team-4": 7,
+      "team-5": 7,
+      "team-6": 8,
+      "team-7": 7,
+      "team-8": 8,
+    };
+
+    for (const [teamId, count] of Object.entries(expectedCounts)) {
+      expect(
+        db.participants.filter((p) => p.delegationId === teamId)
+      ).toHaveLength(count);
+    }
 
     const names = db.participants.map((p) => p.name);
-    expect(names).not.toContain("Matias");
-    expect(names).not.toContain("Dana");
-    expect(names).not.toContain("Gabriel");
-    expect(names).not.toContain("Gabriela");
-    expect(names).toContain("Conchita");
-    expect(names).toContain("Griselda");
-    expect(names).toContain("Fa");
-    expect(names).toContain("Juan - Chano");
-    expect(names).toContain("Paloma");
-    expect(names).toContain("Eduardo");
-    expect(names).toContain("Hector");
-    expect(names).toContain("Paulina 1");
-    expect(names).toContain("Paulina 2");
-    expect(names).toContain("Luis 1");
-    expect(names).toContain("Luis 2");
+    for (const required of [
+      "Johannes",
+      "Luis",
+      "Luis Pacheco",
+      "Paulina Gonz.",
+      "Paulina",
+      "Dana",
+      "Mathias",
+      "Gabriel",
+      "Gabriela",
+      "Conchita",
+      "Ritina",
+      "Griselda",
+      "Fa",
+      "Juan-Chano",
+      "Paloma",
+      "Eduardo",
+      "Héctor",
+    ]) {
+      expect(names).toContain(required);
+    }
 
     const normalizedParticipants = new Set(
       db.participants.map((p) => p.normalizedName)
     );
-    expect(normalizedParticipants.size).toBe(56);
+    expect(normalizedParticipants.size).toBe(60);
 
     for (const admin of db.admins) {
       expect(normalizedParticipants.has(admin.normalizedName)).toBe(false);

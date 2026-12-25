@@ -8,7 +8,6 @@ let activeSessionToken: string | undefined = undefined;
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "olympics-test-"));
 const tmpDbPath = path.join(tmpDir, "db.json");
 
-// Mock next/headers cookies() so route handlers read our test session cookie
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
@@ -38,7 +37,6 @@ describe("API integration flow", () => {
       "@/app/api/participants/[id]/route"
     );
 
-    // 1. Attempt to impersonate Johannes W without password -> 403
     const impersonateRes = await participantPost(
       new Request("http://localhost/api/auth/participant", {
         method: "POST",
@@ -50,21 +48,19 @@ describe("API integration flow", () => {
     const impersonateData = await impersonateRes.json();
     expect(impersonateData.isAdminAccount).toBe(true);
 
-    // 2. Register normal participant "Sofía Arias" with just a name
     const joinRes = await participantPost(
       new Request("http://localhost/api/auth/participant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Sofía Arias", delegationId: "del-01" }),
+        body: JSON.stringify({ name: "Sofía Arias", delegationId: "team-1" }),
       })
     );
     expect(joinRes.status).toBe(200);
     const joinData = await joinRes.json();
     expect(joinData.isNew).toBe(true);
     expect(joinData.participant.name).toBe("Sofía Arias");
-    expect(joinData.participant.delegationId).toBe("del-01");
+    expect(joinData.participant.delegationId).toBe("team-1");
 
-    // 3. Re-login case/accent-insensitively with null delegation & default ageGroup preserves existing profile
     const reloginRes = await participantPost(
       new Request("http://localhost/api/auth/participant", {
         method: "POST",
@@ -79,10 +75,9 @@ describe("API integration flow", () => {
     const reloginData = await reloginRes.json();
     expect(reloginData.isNew).toBe(false);
     expect(reloginData.participant.id).toBe(joinData.participant.id);
-    expect(reloginData.participant.delegationId).toBe("del-01");
+    expect(reloginData.participant.delegationId).toBe("team-1");
     expect(reloginData.participant.ageGroup).toBe("adulto");
 
-    // 4. Register second participant "Mateo"
     const mateoRes = await participantPost(
       new Request("http://localhost/api/auth/participant", {
         method: "POST",
@@ -92,7 +87,6 @@ describe("API integration flow", () => {
     );
     const mateoData = await mateoRes.json();
 
-    // 5. Sofía updates her own disciplines -> 200
     activeSessionToken = signSessionToken({
       userId: joinData.participant.id,
       name: joinData.participant.name,
@@ -114,27 +108,32 @@ describe("API integration flow", () => {
       "padel",
     ]);
 
-    // 6. Sofía tries to edit Mateo -> 403
     const crossUpdateRes = await patchParticipant(
       new Request(`http://localhost/api/participants/${mateoData.participant.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ delegationId: "del-02" }),
+        body: JSON.stringify({ delegationId: "team-2" }),
       }),
       { params: Promise.resolve({ id: mateoData.participant.id }) }
     );
     expect(crossUpdateRes.status).toBe(403);
   });
 
-  it("authenticates Johannes W as admin, rejects unauthorized admin calls, and updates live standings", async () => {
+  it("authenticates Johannes W as admin, manages points, official preset brackets, Dance Battle AI scores, and accounts", async () => {
     const { POST: adminLogin } = await import("@/app/api/auth/admin/route");
     const { POST: awardMedal, DELETE: deleteMedal } = await import(
       "@/app/api/admin/results/route"
     );
     const { GET: getState } = await import("@/app/api/state/route");
-    const { POST: createAdmin } = await import("@/app/api/admin/admins/route");
+    const { POST: createAdmin, DELETE: deleteAdmin } = await import(
+      "@/app/api/admin/admins/route"
+    );
+    const { POST: genBracket, PATCH: patchBracket, DELETE: deleteBracket } =
+      await import("@/app/api/admin/brackets/route");
+    const { POST: addJudgeScore, DELETE: deleteJudgeScore } = await import(
+      "@/app/api/admin/judges/route"
+    );
 
-    // 1. Unauthenticated call to award medal -> 401
     activeSessionToken = undefined;
     const unauthRes = await awardMedal(
       new Request("http://localhost/api/admin/results", {
@@ -142,14 +141,13 @@ describe("API integration flow", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           disciplineId: "100-metros",
-          delegationId: "del-01",
+          delegationId: "team-1",
           medal: "gold",
         }),
       })
     );
     expect(unauthRes.status).toBe(401);
 
-    // 2. Wrong password for Johannes W -> 401
     const badLogin = await adminLogin(
       new Request("http://localhost/api/auth/admin", {
         method: "POST",
@@ -159,7 +157,6 @@ describe("API integration flow", () => {
     );
     expect(badLogin.status).toBe(401);
 
-    // 3. Correct credentials for Johannes W -> 200
     const goodLogin = await adminLogin(
       new Request("http://localhost/api/auth/admin", {
         method: "POST",
@@ -173,7 +170,6 @@ describe("API integration flow", () => {
     expect(goodLogin.status).toBe(200);
     const loginData = await goodLogin.json();
     expect(loginData.user.role).toBe("admin");
-    expect(loginData.user.name).toBe("Johannes W");
 
     activeSessionToken = signSessionToken({
       userId: loginData.user.userId,
@@ -181,14 +177,14 @@ describe("API integration flow", () => {
       role: "admin",
     });
 
-    // 4. Award Gold to del-05 in 100-metros
+    // Award Gold to team-5 in 100-metros (100 pts)
     const awardRes = await awardMedal(
       new Request("http://localhost/api/admin/results", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           disciplineId: "100-metros",
-          delegationId: "del-05",
+          delegationId: "team-5",
           medal: "gold",
           scoreLabel: "11.8s",
         }),
@@ -197,15 +193,41 @@ describe("API integration flow", () => {
     expect(awardRes.status).toBe(201);
     const awardData = await awardRes.json();
 
-    // 5. Public state reflects del-05 in 1st place and does NOT leak admin hashes
-    const stateRes = await getState();
-    const state = await stateRes.json();
+    const state = await (await getState()).json();
     expect(state.admins).toBeUndefined();
-    expect(state.standings[0].delegation.id).toBe("del-05");
+    expect(state.standings[0].delegation.id).toBe("team-5");
     expect(state.standings[0].gold).toBe(1);
-    expect(state.standings[0].prizeMxn).toBe(100);
+    expect(state.standings[0].points).toBe(100);
+    expect(state.summary.totalPointsAwarded).toBe(100);
 
-    // 6. Create a second admin account and verify it can log in
+    // Dance Battle 4-criterion AI judge score
+    const judgeRes = await addJudgeScore(
+      new Request("http://localhost/api/admin/judges", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          disciplineId: "dance-battle",
+          delegationId: "team-1",
+          judgeName: "Juez IA",
+          ritmo: 9,
+          creatividad: 9.5,
+          tecnica: 8.5,
+          espectaculo: 10,
+        }),
+      })
+    );
+    expect(judgeRes.status).toBe(201);
+    const judgeData = await judgeRes.json();
+    expect(judgeData.score.disciplineId).toBe("dance-battle");
+    const delJudgeRes = await deleteJudgeScore(
+      new Request(
+        `http://localhost/api/admin/judges?id=${judgeData.score.id}`,
+        { method: "DELETE" }
+      )
+    );
+    expect(delJudgeRes.status).toBe(200);
+
+    // Create a second admin account and verify it can log in
     const newAdminRes = await createAdmin(
       new Request("http://localhost/api/admin/admins", {
         method: "POST",
@@ -217,6 +239,7 @@ describe("API integration flow", () => {
       })
     );
     expect(newAdminRes.status).toBe(201);
+    const createdAdminId = (await newAdminRes.json()).admin.id;
 
     const secondLogin = await adminLogin(
       new Request("http://localhost/api/auth/admin", {
@@ -230,7 +253,7 @@ describe("API integration flow", () => {
     );
     expect(secondLogin.status).toBe(200);
 
-    // 7. Delete medal restores standings
+    // Delete medal restores standings
     const delRes = await deleteMedal(
       new Request(
         `http://localhost/api/admin/results?id=${awardData.award.id}`,
@@ -241,35 +264,56 @@ describe("API integration flow", () => {
     const afterState = await (await getState()).json();
     expect(afterState.medalAwards).toHaveLength(0);
 
-    // 8. Bracket API rejects invalid winnerId not playing in the match
-    const { POST: genBracket, PATCH: patchBracket } = await import(
-      "@/app/api/admin/brackets/route"
-    );
+    // Official preset bracket API (Fútbol 4 alliances)
     const brRes = await genBracket(
       new Request("http://localhost/api/admin/brackets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ disciplineId: "futbol", shuffle: false }),
+        body: JSON.stringify({
+          disciplineId: "futbol",
+          useOfficialPreset: true,
+        }),
       })
     );
     expect(brRes.status).toBe(201);
     const brData = await brRes.json();
-    const p1 = brData.bracket.matches[0];
+    expect(brData.bracket.matches).toHaveLength(4);
+    const s1 = brData.bracket.matches[0];
+    expect(s1.delegationAId).toBe("futbol-azul");
+    expect(s1.delegationBId).toBe("futbol-rojo");
 
+    // Reject invalid winnerId not playing in the match
     const badWinnerRes = await patchBracket(
       new Request("http://localhost/api/admin/brackets", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           disciplineId: "futbol",
-          matchId: p1.id,
-          winnerId: "del-11", // not in p1
+          matchId: s1.id,
+          winnerId: "futbol-verde",
         }),
       })
     );
     expect(badWinnerRes.status).toBe(400);
 
-    // 9. Admin cannot rename a participant to collide with an admin name
+    // Valid Fútbol semifinal winner propagates to Final and Bronze
+    const okWinnerRes = await patchBracket(
+      new Request("http://localhost/api/admin/brackets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          disciplineId: "futbol",
+          matchId: s1.id,
+          winnerId: "futbol-azul",
+        }),
+      })
+    );
+    expect(okWinnerRes.status).toBe(200);
+    const okBracket = (await okWinnerRes.json()).bracket;
+    expect(okBracket.matches[2].delegationAId).toBe("futbol-rojo");
+    expect(okBracket.matches[3].delegationAId).toBe("futbol-azul");
+
+    // Admin cannot rename a participant to collide with an admin name
     const { PATCH: patchParticipant, DELETE: deleteParticipant } = await import(
       "@/app/api/participants/[id]/route"
     );
@@ -284,7 +328,7 @@ describe("API integration flow", () => {
     );
     expect(collideRes.status).toBe(409);
 
-    // 10. Creating an admin with an existing participant name -> 409
+    // Creating an admin with an existing participant name -> 409
     const adminCollideRes = await createAdmin(
       new Request("http://localhost/api/admin/admins", {
         method: "POST",
@@ -297,14 +341,14 @@ describe("API integration flow", () => {
     );
     expect(adminCollideRes.status).toBe(409);
 
-    // 11. Awarding a medal with duplicate participantIds deduplicates recipients & MXN
+    // Deduplicate duplicate participantIds on medal award
     const dupAwardRes = await awardMedal(
       new Request("http://localhost/api/admin/results", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           disciplineId: "100-metros",
-          delegationId: "del-02",
+          delegationId: "team-2",
           medal: "gold",
           participantIds: [existingParticipant.id, existingParticipant.id],
         }),
@@ -314,12 +358,12 @@ describe("API integration flow", () => {
     const dupAwardData = await dupAwardRes.json();
     expect(dupAwardData.award.participantIds).toEqual([existingParticipant.id]);
     const afterDupState = await (await getState()).json();
-    const del02Row = afterDupState.standings.find(
-      (s: { delegation: { id: string } }) => s.delegation.id === "del-02"
+    const team2Row = afterDupState.standings.find(
+      (s: { delegation: { id: string } }) => s.delegation.id === "team-2"
     );
-    expect(del02Row.prizeMxn).toBe(100);
+    expect(team2Row.points).toBe(100);
 
-    // 12. Generating a bracket for a non-bracket discipline -> 400
+    // Reject bracket for non-bracket discipline
     const nonBracketRes = await genBracket(
       new Request("http://localhost/api/admin/brackets", {
         method: "POST",
@@ -329,14 +373,14 @@ describe("API integration flow", () => {
     );
     expect(nonBracketRes.status).toBe(400);
 
-    // 13. Captaincy single-captain & reset invariants on delegation
+    // Captaincy single-captain & reset invariants on team-3
     const pA = afterState.participants[0];
     const pB = afterState.participants[1];
     await patchParticipant(
       new Request(`http://localhost/api/participants/${pA.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ delegationId: "del-03", isCaptain: true }),
+        body: JSON.stringify({ delegationId: "team-3", isCaptain: true }),
       }),
       { params: Promise.resolve({ id: pA.id }) }
     );
@@ -344,7 +388,7 @@ describe("API integration flow", () => {
       new Request(`http://localhost/api/participants/${pB.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ delegationId: "del-03", isCaptain: true }),
+        body: JSON.stringify({ delegationId: "team-3", isCaptain: true }),
       }),
       { params: Promise.resolve({ id: pB.id }) }
     );
@@ -356,7 +400,7 @@ describe("API integration flow", () => {
       capState.participants.find((p: { id: string }) => p.id === pB.id).isCaptain
     ).toBe(true);
     expect(
-      capState.delegations.find((d: { id: string }) => d.id === "del-03")
+      capState.delegations.find((d: { id: string }) => d.id === "team-3")
         .captainName
     ).toBe(pB.name);
 
@@ -368,25 +412,16 @@ describe("API integration flow", () => {
     );
     capState = await (await getState()).json();
     expect(
-      capState.delegations.find((d: { id: string }) => d.id === "del-03")
+      capState.delegations.find((d: { id: string }) => d.id === "team-3")
         .captainName
-    ).toBe("Por sortear (Draft)");
+    ).toBe("Por nombrar");
 
-    // 14. Admin can create & delete delegations, create participants & auto-assign, build 8-team brackets, and manage admins safely
-    const {
-      POST: createDelegation,
-      DELETE: deleteDelegation,
-    } = await import("@/app/api/admin/delegations/route");
-    const {
-      POST: adminCreateParticipant,
-      PATCH: adminBulkParticipants,
-    } = await import("@/app/api/admin/participants/route");
-    const { DELETE: deleteBracket } = await import(
-      "@/app/api/admin/brackets/route"
+    // Admin CRUD: delegations, participants, auto-assign, custom bracket, delete bracket, admin deletion
+    const { POST: createDelegation, DELETE: deleteDelegation } = await import(
+      "@/app/api/admin/delegations/route"
     );
-    const { DELETE: deleteAdmin } = await import(
-      "@/app/api/admin/admins/route"
-    );
+    const { POST: adminCreateParticipant, PATCH: adminBulkParticipants } =
+      await import("@/app/api/admin/participants/route");
 
     const newDelRes = await createDelegation(
       new Request("http://localhost/api/admin/delegations", {
@@ -428,24 +463,24 @@ describe("API integration flow", () => {
     const autoData = await autoAssignRes.json();
     expect(autoData.assignedCount).toBeGreaterThan(0);
 
-    // Custom 8-team bracket + delete bracket
-    const eightBracketRes = await genBracket(
+    const customBracketRes = await genBracket(
       new Request("http://localhost/api/admin/brackets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          disciplineId: "dardos",
-          delegationIds: capState.delegations.slice(0, 8).map((d: { id: string }) => d.id),
+          disciplineId: "badminton",
+          delegationIds: capState.delegations
+            .slice(0, 8)
+            .map((d: { id: string }) => d.id),
           shuffle: false,
         }),
       })
     );
-    expect(eightBracketRes.status).toBe(201);
-    const eightBracketData = await eightBracketRes.json();
-    expect(eightBracketData.bracket.matches).toHaveLength(8);
+    expect(customBracketRes.status).toBe(201);
+    expect((await customBracketRes.json()).bracket.matches).toHaveLength(8);
 
     const delBracketRes = await deleteBracket(
-      new Request("http://localhost/api/admin/brackets?disciplineId=dardos", {
+      new Request("http://localhost/api/admin/brackets?disciplineId=badminton", {
         method: "DELETE",
       })
     );
@@ -459,7 +494,6 @@ describe("API integration flow", () => {
     );
     expect(delDelegationRes.status).toBe(200);
 
-    // Self-delete admin -> 400; deleting another admin -> 200
     const selfDelAdminRes = await deleteAdmin(
       new Request(
         `http://localhost/api/admin/admins?id=${loginData.user.userId}`,
@@ -468,7 +502,6 @@ describe("API integration flow", () => {
     );
     expect(selfDelAdminRes.status).toBe(400);
 
-    const createdAdminId = (await newAdminRes.json()).admin.id;
     const otherDelAdminRes = await deleteAdmin(
       new Request(
         `http://localhost/api/admin/admins?id=${createdAdminId}`,

@@ -31,22 +31,22 @@ export function MedalTable({
             <Trophy className="h-5 w-5 text-[#006847]" />
             <div>
               <h2 className="font-display text-lg font-black text-[#006847]">
-                Medallero Oficial
+                Clasificación Oficial
               </h2>
               <p className="text-xs text-[#565F59]">
-                Orden por Oros, Platas y Bronces · Cada podio grupal cuenta una vez · Empate total = campeonato compartido
+                Gana el equipo con mayor puntuación total · Oro 100 pts · Plata 50 pts · Bronce 20 pts
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 text-xs font-bold">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A87917]/30 bg-[#FDF7E7] px-2.5 py-1 text-[#A87917]">
-              <MedalDot type="gold" /> $100 MXN
+              <MedalDot type="gold" /> 100 pts
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DED6C5] bg-[#F2F4F3] px-2.5 py-1 text-[#5F6E6A]">
-              <MedalDot type="silver" /> $50 MXN
+              <MedalDot type="silver" /> 50 pts
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A4522A]/30 bg-[#FBF2ED] px-2.5 py-1 text-[#A4522A]">
-              <MedalDot type="bronze" /> $20 MXN
+              <MedalDot type="bronze" /> 20 pts
             </span>
           </div>
         </div>
@@ -56,10 +56,10 @@ export function MedalTable({
             <thead>
               <tr className="border-b border-[#DED6C5] bg-[#F7F4EC]/50 text-[11px] font-bold uppercase tracking-wider text-[#565F59]">
                 <th className="w-8 py-3 pl-2.5 pr-0.5 sm:w-14 sm:pl-5 sm:pr-2">#</th>
-                <th className="py-3 px-1 sm:px-2">Delegación</th>
+                <th className="py-3 px-1 sm:px-2">Equipo</th>
                 <th
                   className="py-3 px-1 text-center sm:px-2"
-                  title="Medallas de Oro"
+                  title="Medallas de Oro (100 pts)"
                   aria-label="Oro"
                 >
                   <span className="inline-flex items-center justify-center gap-1">
@@ -69,7 +69,7 @@ export function MedalTable({
                 </th>
                 <th
                   className="py-3 px-1 text-center sm:px-2"
-                  title="Medallas de Plata"
+                  title="Medallas de Plata (50 pts)"
                   aria-label="Plata"
                 >
                   <span className="inline-flex items-center justify-center gap-1">
@@ -79,7 +79,7 @@ export function MedalTable({
                 </th>
                 <th
                   className="py-3 px-1 text-center sm:px-2"
-                  title="Medallas de Bronce"
+                  title="Medallas de Bronce (20 pts)"
                   aria-label="Bronce"
                 >
                   <span className="inline-flex items-center justify-center gap-1">
@@ -97,18 +97,18 @@ export function MedalTable({
                 </th>
                 <th
                   className="py-3 pl-1 pr-2.5 text-right sm:pl-2 sm:pr-5"
-                  title="Premios acumulados en MXN"
-                  aria-label="Premios MXN"
+                  title="Puntuación total"
+                  aria-label="Puntos"
                 >
-                  <span className="sm:hidden">MXN</span>
-                  <span className="hidden sm:inline">Premios MXN</span>
+                  <span className="sm:hidden">Pts</span>
+                  <span className="hidden sm:inline">Puntos</span>
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEAD9]">
               {standings.map((row) => {
                 const isExpanded = expandedId === row.delegation.id;
-                const isLeader = row.rank === 1 && row.totalMedals > 0;
+                const isLeader = row.rank === 1 && row.points > 0;
                 return (
                   <Fragment key={row.delegation.id}>
                     <tr
@@ -123,18 +123,18 @@ export function MedalTable({
                         <div className="flex items-center gap-0.5 sm:gap-1">
                           <span
                             className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-xs sm:h-7 sm:w-7 sm:text-sm ${
-                              row.rank === 1 && row.totalMedals > 0
+                              row.rank === 1 && row.points > 0
                                 ? "bg-[#A87917] text-white"
-                                : row.rank === 2 && row.totalMedals > 0
+                                : row.rank === 2 && row.points > 0
                                 ? "bg-[#5F6E6A] text-white"
-                                : row.rank === 3 && row.totalMedals > 0
+                                : row.rank === 3 && row.points > 0
                                 ? "bg-[#A4522A] text-white"
                                 : "bg-[#EFEAD9] text-[#565F59]"
                             }`}
                           >
                             {row.rank}
                           </span>
-                          {row.isTied && row.totalMedals > 0 && (
+                          {row.isTied && row.points > 0 && (
                             <span
                               className="text-[10px] font-bold text-[#CE1126]"
                               title="Posición empatada"
@@ -171,10 +171,9 @@ export function MedalTable({
                               )}
                             </div>
                             <p className="truncate text-[10px] text-[#565F59] sm:text-xs">
-                              <span className="hidden sm:inline">Paliacate </span>
                               {row.delegation.paliacateName} · {row.memberCount}/
                               {row.delegation.capacity}
-                              <span className="hidden sm:inline"> inscritos</span>
+                              <span className="hidden sm:inline"> personas</span>
                             </p>
                           </div>
                         </div>
@@ -192,8 +191,12 @@ export function MedalTable({
                       <td className="py-2.5 px-1 text-center font-display text-sm font-bold tabular-nums text-[#161B18] sm:py-3.5 sm:px-2 sm:text-base">
                         {row.totalMedals}
                       </td>
-                      <td className="whitespace-nowrap py-2.5 pl-1 pr-2.5 text-right font-display text-xs font-bold tabular-nums text-[#006847] sm:py-3.5 sm:pl-2 sm:pr-5 sm:text-sm">
-                        ${row.prizeMxn.toLocaleString("es-MX")}
+                      <td className="whitespace-nowrap py-2.5 pl-1 pr-2.5 text-right font-display text-xs font-black tabular-nums text-[#006847] sm:py-3.5 sm:pl-2 sm:pr-5 sm:text-base">
+                        {row.points.toLocaleString("es-MX")}
+                        <span className="hidden text-xs font-bold text-[#565F59] sm:inline">
+                          {" "}
+                          pts
+                        </span>
                       </td>
                     </tr>
 
@@ -205,8 +208,8 @@ export function MedalTable({
                             onClick={(e) => e.stopPropagation()}
                           >
                             <p className="font-semibold text-[#161B18]">
-                              Capitán: {row.delegation.captainName} · Paliacate{" "}
-                              {row.delegation.paliacateName}
+                              Capitán: {row.delegation.captainName} ·{" "}
+                              {row.delegation.motto ?? row.delegation.paliacateName}
                             </p>
                             {row.awards.length === 0 ? (
                               <p className="mt-1 text-[#565F59]">
@@ -218,6 +221,12 @@ export function MedalTable({
                                   const disc = disciplineMap.get(
                                     award.disciplineId
                                   );
+                                  const pts =
+                                    award.medal === "gold"
+                                      ? 100
+                                      : award.medal === "silver"
+                                      ? 50
+                                      : 20;
                                   return (
                                     <li
                                       key={award.id}
@@ -226,6 +235,9 @@ export function MedalTable({
                                       <span className="inline-flex items-center gap-1.5">
                                         <MedalDot type={award.medal} />
                                         <strong>{disc?.name}</strong>
+                                        <span className="font-bold text-[#006847]">
+                                          (+{pts} pts)
+                                        </span>
                                         {award.participantNames.length > 0 &&
                                           ` — ${award.participantNames.join(", ")}`}
                                       </span>
@@ -260,7 +272,7 @@ export function MedalTable({
                 Medallistas Individuales
               </h3>
               <p className="text-xs text-[#565F59]">
-                Premios acumulados por participante (solo quienes compiten reciben premio)
+                Puntos acumulados por participante etiquetado en podios
               </p>
             </div>
           </div>
@@ -302,7 +314,7 @@ export function MedalTable({
                     )}
                   </div>
                   <div className="text-xs font-bold text-[#006847] tabular-nums">
-                    ${p.prizeMxn.toLocaleString("es-MX")} MXN
+                    {p.points} pts
                   </div>
                 </div>
               </div>

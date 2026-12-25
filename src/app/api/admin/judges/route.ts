@@ -20,23 +20,26 @@ export async function POST(request: Request) {
     }
 
     const data = parsed.data;
-    const result = await mutateDatabase<{ score?: JudgeScore; err?: string }>((db) => {
-      if (!db.delegations.some((d) => d.id === data.delegationId)) {
-        return { err: "Delegación no encontrada." };
+    const result = await mutateDatabase<{ score?: JudgeScore; err?: string }>(
+      (db) => {
+        if (!db.delegations.some((d) => d.id === data.delegationId)) {
+          return { err: "Equipo no encontrado." };
+        }
+        const score: JudgeScore = {
+          id: `jdg-${crypto.randomUUID().slice(0, 8)}`,
+          disciplineId: data.disciplineId,
+          delegationId: data.delegationId,
+          judgeName: data.judgeName,
+          ritmo: data.ritmo,
+          creatividad: data.creatividad,
+          tecnica: data.tecnica,
+          espectaculo: data.espectaculo,
+          createdAt: new Date().toISOString(),
+        };
+        db.judgeScores.push(score);
+        return { score };
       }
-      const score: JudgeScore = {
-        id: `jdg-${crypto.randomUUID().slice(0, 8)}`,
-        disciplineId: data.disciplineId,
-        delegationId: data.delegationId,
-        judgeName: data.judgeName,
-        creatividad: data.creatividad,
-        secondCriterion: data.secondCriterion,
-        thirdCriterion: data.thirdCriterion,
-        createdAt: new Date().toISOString(),
-      };
-      db.judgeScores.push(score);
-      return { score };
-    });
+    );
 
     if (result.err) {
       return NextResponse.json({ error: result.err }, { status: 404 });
@@ -57,7 +60,10 @@ export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   if (!id) {
-    return NextResponse.json({ error: "Falta el ID de calificación." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Falta el ID de calificación." },
+      { status: 400 }
+    );
   }
 
   const removed = await mutateDatabase((db) => {
@@ -68,7 +74,10 @@ export async function DELETE(request: Request) {
   });
 
   if (!removed) {
-    return NextResponse.json({ error: "Calificación no encontrada." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Calificación no encontrada." },
+      { status: 404 }
+    );
   }
   return NextResponse.json({ ok: true });
 }

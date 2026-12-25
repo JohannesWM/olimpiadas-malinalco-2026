@@ -1,4 +1,8 @@
-import { PRIZE_MXN } from "./constants";
+import {
+  FOOTBALL_ALLIANCES,
+  MEDAL_POINTS,
+  OFFICIAL_QUARTER_PAIRINGS,
+} from "./constants";
 import type {
   BracketMatch,
   Delegation,
@@ -12,62 +16,28 @@ import type {
 } from "./types";
 
 /**
- * Compute how many participants receive the medal prize for a given award.
- * PDF Rule:
- * - Solo quienes compiten reciben premio ($100 Oro, $50 Plata, $20 Bronce por participante).
- * - If specific participants are recorded on the award, use that exact count.
- * - Otherwise fall back to the discipline's standard team size (or delegation capacity for "all").
- */
-export function getAwardRecipientCount(
-  award: MedalAward,
-  discipline: Discipline | undefined,
-  delegation: Delegation | undefined
-): number {
-  if (award.participantIds.length > 0) {
-    return award.participantIds.length;
-  }
-  if (award.participantNames.length > 0) {
-    return award.participantNames.length;
-  }
-  if (!discipline) return 1;
-  if (typeof discipline.teamSize === "number") {
-    return discipline.teamSize;
-  }
-  if (discipline.teamSize === "all") {
-    return delegation?.capacity ?? 5;
-  }
-  return 1;
-}
-
-/**
- * Compute official Olympic Medal Table:
- * PDF Rule:
- * - "Medallero en TV: cada podio grupal cuenta una vez."
- * - "Orden por oros, platas y bronces. Empate total: campeonato compartido."
+ * Compute official Olympic points standings (Malinalco 26 Dic 2026):
+ * - ORO = 100 pts, PLATA = 50 pts, BRONCE = 20 pts
+ * - "Gana el equipo con mayor puntuación total."
  */
 export function computeDelegationStandings(
   delegations: Delegation[],
   participants: Participant[],
-  disciplines: Discipline[],
+  _disciplines: Discipline[],
   medalAwards: MedalAward[]
 ): DelegationStanding[] {
-  const disciplineMap = new Map(disciplines.map((d) => [d.id, d]));
-
   const rawRows = delegations.map((delegation) => {
     const awards = medalAwards.filter((a) => a.delegationId === delegation.id);
     let gold = 0;
     let silver = 0;
     let bronze = 0;
-    let prizeMxn = 0;
+    let points = 0;
 
     for (const award of awards) {
       if (award.medal === "gold") gold += 1;
       else if (award.medal === "silver") silver += 1;
       else if (award.medal === "bronze") bronze += 1;
-
-      const disc = disciplineMap.get(award.disciplineId);
-      const recipients = getAwardRecipientCount(award, disc, delegation);
-      prizeMxn += PRIZE_MXN[award.medal] * recipients;
+      points += MEDAL_POINTS[award.medal];
     }
 
     const memberCount = participants.filter(
@@ -80,21 +50,21 @@ export function computeDelegationStandings(
       silver,
       bronze,
       totalMedals: gold + silver + bronze,
-      prizeMxn,
+      points,
       memberCount,
       awards,
     };
   });
 
-  // Sort strictly by gold DESC, silver DESC, bronze DESC, then name ASC for deterministic display
+  // Sort strictly by points DESC, then gold/silver/bronze DESC, then name ASC
   rawRows.sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
     if (b.gold !== a.gold) return b.gold - a.gold;
     if (b.silver !== a.silver) return b.silver - a.silver;
     if (b.bronze !== a.bronze) return b.bronze - a.bronze;
     return a.delegation.name.localeCompare(b.delegation.name, "es");
   });
 
-  // Assign standard Olympic competition ranking (1, 1, 3...) and flag ties
   const standings: DelegationStanding[] = [];
   for (let i = 0; i < rawRows.length; i++) {
     const curr = rawRows[i];
@@ -103,12 +73,14 @@ export function computeDelegationStandings(
 
     const sameAsPrev =
       prev !== null &&
+      prev.points === curr.points &&
       prev.gold === curr.gold &&
       prev.silver === curr.silver &&
       prev.bronze === curr.bronze;
 
     const sameAsNext =
       next !== null &&
+      next.points === curr.points &&
       next.gold === curr.gold &&
       next.silver === curr.silver &&
       next.bronze === curr.bronze;
@@ -127,7 +99,7 @@ export function computeDelegationStandings(
 }
 
 /**
- * Compute individual participant medal & MXN leaderboard.
+ * Compute individual participant medal & points leaderboard.
  */
 export function computeParticipantStandings(
   participants: Participant[],
@@ -143,13 +115,13 @@ export function computeParticipantStandings(
       participantId: p.id,
       name: p.name,
       delegationId: p.delegationId,
-      delegationName: del?.name ?? "Sin delegación",
+      delegationName: del?.name ?? "Sin equipo",
       delegationColor: del?.color ?? "#6B7280",
       gold: 0,
       silver: 0,
       bronze: 0,
       totalMedals: 0,
-      prizeMxn: 0,
+      points: 0,
     });
   }
 
@@ -161,28 +133,27 @@ export function computeParticipantStandings(
       else if (award.medal === "silver") entry.silver += 1;
       else if (award.medal === "bronze") entry.bronze += 1;
       entry.totalMedals += 1;
-      entry.prizeMxn += PRIZE_MXN[award.medal];
+      entry.points += MEDAL_POINTS[award.medal];
     }
   }
 
   return Array.from(stats.values())
     .filter((row) => row.totalMedals > 0)
     .sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
       if (b.gold !== a.gold) return b.gold - a.gold;
       if (b.silver !== a.silver) return b.silver - a.silver;
       if (b.bronze !== a.bronze) return b.bronze - a.bronze;
-      if (b.prizeMxn !== a.prizeMxn) return b.prizeMxn - a.prizeMxn;
       return a.name.localeCompare(b.name, "es");
     });
 }
 
 /**
- * Compute Abuelos Judge Rankings for Clavados & Batalla de Baile.
- * PDF Rule (Page 13):
- * - "Baile y clavados: promedio de los abuelos; desempate por entretenimiento o creatividad, respectivamente."
+ * Compute AI Judge Rankings for Dance Battle (4 criteria: ritmo, creatividad, tecnica, espectaculo).
+ * Tiebreaker: espectaculo average.
  */
 export function computeJudgeRankings(
-  disciplineId: "clavados" | "batalla-de-baile",
+  disciplineId: "dance-battle",
   delegations: Delegation[],
   judgeScores: JudgeScore[]
 ): JudgeRankingRow[] {
@@ -202,15 +173,13 @@ export function computeJudgeRankings(
 
       const averageTotal =
         scores.reduce(
-          (sum, s) => sum + (s.creatividad + s.secondCriterion + s.thirdCriterion) / 3,
+          (sum, s) =>
+            sum + (s.ritmo + s.creatividad + s.tecnica + s.espectaculo) / 4,
           0
         ) / scores.length;
 
-      // Clavados tiebreaker: creatividad; Batalla de baile tiebreaker: entretenimiento (thirdCriterion)
       const tiebreakerAvg =
-        disciplineId === "clavados"
-          ? scores.reduce((sum, s) => sum + s.creatividad, 0) / scores.length
-          : scores.reduce((sum, s) => sum + s.thirdCriterion, 0) / scores.length;
+        scores.reduce((sum, s) => sum + s.espectaculo, 0) / scores.length;
 
       return {
         delegation,
@@ -224,7 +193,8 @@ export function computeJudgeRankings(
 
   rows.sort((a, b) => {
     if (b.averageTotal !== a.averageTotal) return b.averageTotal - a.averageTotal;
-    if (b.tiebreakerAvg !== a.tiebreakerAvg) return b.tiebreakerAvg - a.tiebreakerAvg;
+    if (b.tiebreakerAvg !== a.tiebreakerAvg)
+      return b.tiebreakerAvg - a.tiebreakerAvg;
     return a.delegation.name.localeCompare(b.delegation.name, "es");
   });
 
@@ -254,9 +224,186 @@ export function computeJudgeRankings(
 }
 
 /**
+ * Generate the exact official PDF bracket for any of the 5 bracket disciplines (Pages 4–6).
+ */
+export function generatePresetBracket(disciplineId: string): BracketMatch[] {
+  if (disciplineId === "futbol") {
+    const [azul, rojo, verde, amarillo] = FOOTBALL_ALLIANCES;
+    return [
+      {
+        id: "futbol-s1",
+        round: "semi",
+        matchNumber: 1,
+        delegationAId: azul.id,
+        delegationBId: rojo.id,
+        scoreA: "",
+        scoreB: "",
+        winnerId: null,
+        scheduledTime: "16:00",
+        nextMatchId: "futbol-final",
+        nextSlot: "A",
+        loserNextMatchId: "futbol-bronze",
+        loserNextSlot: "A",
+      },
+      {
+        id: "futbol-s2",
+        round: "semi",
+        matchNumber: 2,
+        delegationAId: verde.id,
+        delegationBId: amarillo.id,
+        scoreA: "",
+        scoreB: "",
+        winnerId: null,
+        scheduledTime: "16:20",
+        nextMatchId: "futbol-final",
+        nextSlot: "B",
+        loserNextMatchId: "futbol-bronze",
+        loserNextSlot: "B",
+      },
+      {
+        id: "futbol-bronze",
+        round: "bronze",
+        matchNumber: 3,
+        delegationAId: null,
+        delegationBId: null,
+        scoreA: "",
+        scoreB: "",
+        winnerId: null,
+        scheduledTime: "16:40",
+      },
+      {
+        id: "futbol-final",
+        round: "final",
+        matchNumber: 4,
+        delegationAId: null,
+        delegationBId: null,
+        scoreA: "",
+        scoreB: "",
+        winnerId: null,
+        scheduledTime: "17:00",
+      },
+    ];
+  }
+
+  const pairings =
+    OFFICIAL_QUARTER_PAIRINGS[
+      disciplineId as keyof typeof OFFICIAL_QUARTER_PAIRINGS
+    ];
+  if (!pairings) return [];
+
+  const isPadel = disciplineId === "padel";
+  const isBadminton = disciplineId === "badminton";
+
+  return [
+    {
+      id: `${disciplineId}-q1`,
+      round: "quarter",
+      matchNumber: 1,
+      delegationAId: pairings[0][0],
+      delegationBId: pairings[0][1],
+      scoreA: "",
+      scoreB: "",
+      winnerId: null,
+      court: isPadel ? "Cancha Pádel 1" : isBadminton ? "Cancha Bádminton" : undefined,
+      nextMatchId: `${disciplineId}-s1`,
+      nextSlot: "A",
+    },
+    {
+      id: `${disciplineId}-q2`,
+      round: "quarter",
+      matchNumber: 2,
+      delegationAId: pairings[1][0],
+      delegationBId: pairings[1][1],
+      scoreA: "",
+      scoreB: "",
+      winnerId: null,
+      court: isPadel ? "Cancha Pádel 2" : isBadminton ? "Cancha Bádminton" : undefined,
+      nextMatchId: `${disciplineId}-s1`,
+      nextSlot: "B",
+    },
+    {
+      id: `${disciplineId}-q3`,
+      round: "quarter",
+      matchNumber: 3,
+      delegationAId: pairings[2][0],
+      delegationBId: pairings[2][1],
+      scoreA: "",
+      scoreB: "",
+      winnerId: null,
+      court: isPadel ? "Cancha Pádel 1" : isBadminton ? "Cancha Bádminton" : undefined,
+      nextMatchId: `${disciplineId}-s2`,
+      nextSlot: "A",
+    },
+    {
+      id: `${disciplineId}-q4`,
+      round: "quarter",
+      matchNumber: 4,
+      delegationAId: pairings[3][0],
+      delegationBId: pairings[3][1],
+      scoreA: "",
+      scoreB: "",
+      winnerId: null,
+      court: isPadel ? "Cancha Pádel 2" : isBadminton ? "Cancha Bádminton" : undefined,
+      nextMatchId: `${disciplineId}-s2`,
+      nextSlot: "B",
+    },
+    {
+      id: `${disciplineId}-s1`,
+      round: "semi",
+      matchNumber: 5,
+      delegationAId: null,
+      delegationBId: null,
+      scoreA: "",
+      scoreB: "",
+      winnerId: null,
+      court: isPadel ? "Cancha Pádel 1" : isBadminton ? "Cancha Bádminton" : undefined,
+      nextMatchId: `${disciplineId}-final`,
+      nextSlot: "A",
+      loserNextMatchId: `${disciplineId}-bronze`,
+      loserNextSlot: "A",
+    },
+    {
+      id: `${disciplineId}-s2`,
+      round: "semi",
+      matchNumber: 6,
+      delegationAId: null,
+      delegationBId: null,
+      scoreA: "",
+      scoreB: "",
+      winnerId: null,
+      court: isPadel ? "Cancha Pádel 2" : isBadminton ? "Cancha Bádminton" : undefined,
+      nextMatchId: `${disciplineId}-final`,
+      nextSlot: "B",
+      loserNextMatchId: `${disciplineId}-bronze`,
+      loserNextSlot: "B",
+    },
+    {
+      id: `${disciplineId}-bronze`,
+      round: "bronze",
+      matchNumber: 7,
+      delegationAId: null,
+      delegationBId: null,
+      scoreA: "",
+      scoreB: "",
+      winnerId: null,
+      court: isPadel ? "Cancha Pádel 2" : isBadminton ? "Cancha Bádminton" : undefined,
+    },
+    {
+      id: `${disciplineId}-final`,
+      round: "final",
+      matchNumber: 8,
+      delegationAId: null,
+      delegationBId: null,
+      scoreA: "",
+      scoreB: "",
+      winnerId: null,
+      court: isPadel ? "Cancha Pádel 1" : isBadminton ? "Cancha Bádminton" : undefined,
+    },
+  ];
+}
+
+/**
  * Generate a universal single-elimination knockout bracket for 2..16 teams.
- * For 11 teams, matches the exact PDF Page 13 structure:
- * "11 inscritos -> 8 cuartos -> 4 semifinal -> 2 final (3 prelims + 5 byes + bronze match)".
  */
 export function generateKnockoutBracket(
   disciplineId: string,
@@ -276,11 +423,17 @@ export function generateKnockoutBracket(
   }
 
   const isPadel = disciplineId === "padel";
+  const isBadminton = disciplineId === "badminton";
   const courtFor = (idx: number) =>
-    isPadel ? (idx % 2 === 0 ? "Cancha 1" : "Cancha 2") : undefined;
+    isPadel
+      ? idx % 2 === 0
+        ? "Cancha Pádel 1"
+        : "Cancha Pádel 2"
+      : isBadminton
+      ? "Cancha Bádminton"
+      : undefined;
 
   const n = ids.length;
-  // Largest power of 2 <= min(n, 8) (2, 4, or 8) so rounds always map cleanly to prelim/quarter/semi/final
   let p = 2;
   while (p * 2 <= n && p * 2 <= 8) {
     p *= 2;
@@ -307,9 +460,7 @@ export function generateKnockoutBracket(
 
   type RoundKey = "quarter" | "semi" | "final";
   const roundOrder: RoundKey[] =
-    p === 16
-      ? ["quarter", "semi", "final"] // 16-team starts with round of 16? Keep <=15 in quarter+prelim
-      : p === 8
+    p === 8
       ? ["quarter", "semi", "final"]
       : p === 4
       ? ["semi", "final"]
@@ -322,7 +473,9 @@ export function generateKnockoutBracket(
     for (let i = 0; i < matchCountInRound; i++) {
       const prefix = r === "quarter" ? "q" : r === "semi" ? "s" : "final";
       const id =
-        r === "final" ? `${disciplineId}-final` : `${disciplineId}-${prefix}${i + 1}`;
+        r === "final"
+          ? `${disciplineId}-final`
+          : `${disciplineId}-${prefix}${i + 1}`;
       roundMatches.push({
         id,
         round: r,
@@ -339,7 +492,6 @@ export function generateKnockoutBracket(
     matchCountInRound = Math.max(1, matchCountInRound / 2);
   }
 
-  // Place bye teams and link prelim winners into the first main round
   const firstMain = rounds[0].matches;
   const byeQueue = [...byeTeams];
   for (let i = 0; i < firstMain.length && byeQueue.length > 0; i++) {
@@ -350,16 +502,23 @@ export function generateKnockoutBracket(
       firstMain[i].delegationBId = byeQueue.shift() ?? null;
     }
   }
-  // Link prelim winners into remaining open slots
   let prelimCursor = 0;
-  for (let i = 0; i < firstMain.length && prelimCursor < prelimMatches.length; i++) {
+  for (
+    let i = 0;
+    i < firstMain.length && prelimCursor < prelimMatches.length;
+    i++
+  ) {
     if (!firstMain[i].delegationBId) {
       prelimMatches[prelimCursor].nextMatchId = firstMain[i].id;
       prelimMatches[prelimCursor].nextSlot = "B";
       prelimCursor++;
     }
   }
-  for (let i = 0; i < firstMain.length && prelimCursor < prelimMatches.length; i++) {
+  for (
+    let i = 0;
+    i < firstMain.length && prelimCursor < prelimMatches.length;
+    i++
+  ) {
     if (!firstMain[i].delegationAId) {
       prelimMatches[prelimCursor].nextMatchId = firstMain[i].id;
       prelimMatches[prelimCursor].nextSlot = "A";
@@ -367,7 +526,6 @@ export function generateKnockoutBracket(
     }
   }
 
-  // Link main rounds together
   for (let rIdx = 0; rIdx < rounds.length - 1; rIdx++) {
     const curr = rounds[rIdx].matches;
     const next = rounds[rIdx + 1].matches;
@@ -378,7 +536,6 @@ export function generateKnockoutBracket(
     }
   }
 
-  // Add Bronze match whenever there are semifinals (n >= 4)
   const semiRound = rounds.find((r) => r.round === "semi");
   let bronzeMatch: BracketMatch | null = null;
   if (semiRound && semiRound.matches.length === 2) {
@@ -391,7 +548,11 @@ export function generateKnockoutBracket(
       scoreA: "",
       scoreB: "",
       winnerId: null,
-      court: isPadel ? "Cancha 2" : undefined,
+      court: isPadel
+        ? "Cancha Pádel 2"
+        : isBadminton
+        ? "Cancha Bádminton"
+        : undefined,
     };
     semiRound.matches[0].loserNextMatchId = bronzeMatch.id;
     semiRound.matches[0].loserNextSlot = "A";
@@ -399,7 +560,6 @@ export function generateKnockoutBracket(
     semiRound.matches[1].loserNextSlot = "B";
   }
 
-  // Assemble ordered match list (Prelims -> Quarters -> Semis -> Bronze -> Final)
   const ordered: BracketMatch[] = [...prelimMatches];
   for (const r of rounds) {
     if (r.round === "final" && bronzeMatch) {
@@ -415,18 +575,9 @@ export function generateKnockoutBracket(
   return ordered;
 }
 
-export function generateElevenTeamBracket(
-  disciplineId: string,
-  delegationIds: string[],
-  shuffle: boolean = true
-): BracketMatch[] {
-  return generateKnockoutBracket(disciplineId, delegationIds, shuffle);
-}
-
 /**
  * Propagate winners (and semifinal losers to bronze match) across any knockout bracket.
- * Clears stale downstream winners whenever an upstream change removes the recorded winner
- * from a match's participants.
+ * Clears stale downstream winners whenever an upstream change removes the recorded winner.
  */
 export function propagateBracketWinners(matches: BracketMatch[]): BracketMatch[] {
   const ordered = [...matches]
@@ -434,7 +585,6 @@ export function propagateBracketWinners(matches: BracketMatch[]): BracketMatch[]
     .sort((a, b) => a.matchNumber - b.matchNumber);
 
   const byId = new Map(ordered.map((m) => [m.id, m]));
-  const hasGraphLinks = ordered.some((m) => Boolean(m.nextMatchId));
 
   const sanitizeWinner = (m: BracketMatch | undefined) => {
     if (!m || !m.winnerId) return;
@@ -443,98 +593,64 @@ export function propagateBracketWinners(matches: BracketMatch[]): BracketMatch[]
     }
   };
 
-  if (hasGraphLinks) {
-    for (const m of ordered) {
-      sanitizeWinner(m);
-      const winner = m.winnerId ?? null;
-      const loser =
-        winner === m.delegationAId
-          ? m.delegationBId
-          : winner === m.delegationBId
-          ? m.delegationAId
-          : null;
+  for (const m of ordered) {
+    sanitizeWinner(m);
+    const winner = m.winnerId ?? null;
+    const loser =
+      winner === m.delegationAId
+        ? m.delegationBId
+        : winner === m.delegationBId
+        ? m.delegationAId
+        : null;
 
-      if (m.nextMatchId) {
-        const nextMatch = byId.get(m.nextMatchId);
-        if (nextMatch) {
-          if (m.nextSlot === "A") nextMatch.delegationAId = winner;
-          else nextMatch.delegationBId = winner;
-          sanitizeWinner(nextMatch);
-        }
-      }
-
-      if (m.loserNextMatchId) {
-        const loserNext = byId.get(m.loserNextMatchId);
-        if (loserNext) {
-          if (m.loserNextSlot === "A") loserNext.delegationAId = loser;
-          else loserNext.delegationBId = loser;
-          sanitizeWinner(loserNext);
-        }
+    if (m.nextMatchId) {
+      const nextMatch = byId.get(m.nextMatchId);
+      if (nextMatch) {
+        if (m.nextSlot === "A") nextMatch.delegationAId = winner;
+        else nextMatch.delegationBId = winner;
+        sanitizeWinner(nextMatch);
       }
     }
-    return ordered;
+
+    if (m.loserNextMatchId) {
+      const loserNext = byId.get(m.loserNextMatchId);
+      if (loserNext) {
+        if (m.loserNextSlot === "A") loserNext.delegationAId = loser;
+        else loserNext.delegationBId = loser;
+        sanitizeWinner(loserNext);
+      }
+    }
   }
 
-  // Legacy fallback for saved 11-team brackets without explicit nextMatchId links
-  const byNumber = new Map(ordered.map((m) => [m.matchNumber, m]));
+  return ordered;
+}
 
-  const getWinner = (num: number) => {
-    const m = byNumber.get(num);
-    sanitizeWinner(m);
-    return m?.winnerId ?? null;
-  };
-
-  const getLoser = (num: number) => {
-    const m = byNumber.get(num);
-    sanitizeWinner(m);
-    if (!m || !m.winnerId) return null;
-    if (m.winnerId === m.delegationAId) return m.delegationBId;
-    if (m.winnerId === m.delegationBId) return m.delegationAId;
-    return null;
-  };
-
-  const q1 = byNumber.get(4);
-  if (q1) {
-    q1.delegationBId = getWinner(1);
-    sanitizeWinner(q1);
+/**
+ * Resolve display metadata for either a regular delegation ("team-1") or a Fútbol alliance ("futbol-azul").
+ */
+export function resolveBracketSide(
+  id: string | null,
+  delegations: Delegation[]
+): { name: string; shortName: string; color: string; flagEmoji: string; label?: string } | null {
+  if (!id) return null;
+  const del = delegations.find((d) => d.id === id);
+  if (del) {
+    return {
+      name: del.name,
+      shortName: del.shortName,
+      color: del.color,
+      flagEmoji: del.flagEmoji,
+    };
   }
-  const q2 = byNumber.get(5);
-  if (q2) {
-    q2.delegationBId = getWinner(2);
-    sanitizeWinner(q2);
+  const alliance = FOOTBALL_ALLIANCES.find((a) => a.id === id);
+  if (alliance) {
+    return {
+      name: `${alliance.name} (${alliance.label})`,
+      shortName: alliance.shortName,
+      color: alliance.color,
+      flagEmoji: "⚽",
+      label: alliance.label,
+    };
   }
-  const q3 = byNumber.get(6);
-  if (q3) {
-    q3.delegationBId = getWinner(3);
-    sanitizeWinner(q3);
-  }
-  sanitizeWinner(byNumber.get(7));
-
-  const s1 = byNumber.get(8);
-  if (s1) {
-    s1.delegationAId = getWinner(4);
-    s1.delegationBId = getWinner(5);
-    sanitizeWinner(s1);
-  }
-  const s2 = byNumber.get(9);
-  if (s2) {
-    s2.delegationAId = getWinner(6);
-    s2.delegationBId = getWinner(7);
-    sanitizeWinner(s2);
-  }
-
-  const bronze = byNumber.get(10);
-  if (bronze) {
-    bronze.delegationAId = getLoser(8);
-    bronze.delegationBId = getLoser(9);
-    sanitizeWinner(bronze);
-  }
-  const finalMatch = byNumber.get(11);
-  if (finalMatch) {
-    finalMatch.delegationAId = getWinner(8);
-    finalMatch.delegationBId = getWinner(9);
-    sanitizeWinner(finalMatch);
-  }
-
-  return Array.from(byNumber.values()).sort((a, b) => a.matchNumber - b.matchNumber);
+  return null;
 }

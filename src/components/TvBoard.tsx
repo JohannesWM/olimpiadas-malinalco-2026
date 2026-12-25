@@ -19,12 +19,12 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import { computeJudgeRankings } from "@/lib/standings";
+import { computeJudgeRankings, resolveBracketSide } from "@/lib/standings";
 import type { PublicOlympicsState } from "@/lib/types";
 import { MalinalcoEmblem, MedalDot, Mexico68TrackRule } from "./Mexico68Brand";
 
 const SLIDES = [
-  { id: "medallero", label: "1. Medallero" },
+  { id: "medallero", label: "1. Clasificación" },
   { id: "programa", label: "2. Programa" },
   { id: "cuadros", label: "3. Cuadros y Equipos" },
   { id: "destacados", label: "4. Destacados y Avisos" },
@@ -90,7 +90,7 @@ export function TvBoard({
         await document.exitFullscreen();
       }
     } catch {
-      // Fullscreen API unavailable or blocked
+      // Fullscreen unavailable
     }
   }
 
@@ -100,20 +100,14 @@ export function TvBoard({
   const latestAnnouncement = state.announcements[0];
   const activeSlide = SLIDES[slideIdx].id;
 
-  const delegationMap = new Map(state.delegations.map((d) => [d.id, d]));
   const disciplineMap = new Map(state.disciplines.map((d) => [d.id, d]));
 
-  const clavadosRank = computeJudgeRankings(
-    "clavados",
+  const danceRank = computeJudgeRankings(
+    "dance-battle",
     state.delegations,
     state.judgeScores
   );
-  const baileRank = computeJudgeRankings(
-    "batalla-de-baile",
-    state.delegations,
-    state.judgeScores
-  );
-  const podiumTop3 = state.standings.filter((s) => s.totalMedals > 0).slice(0, 3);
+  const podiumTop3 = state.standings.filter((s) => s.points > 0).slice(0, 3);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#003B28] text-[#F7F4EC]">
@@ -125,11 +119,11 @@ export function TvBoard({
           <MalinalcoEmblem variant="light" className="h-10 w-10 shrink-0" />
           <div className="min-w-0">
             <h1 className="truncate font-display text-lg font-black tracking-tight text-white lg:text-2xl">
-              I OLIMPIADAS FAMILIARES ·{" "}
+              OLIMPIADAS FAMILIARES ·{" "}
               <span className="text-[#F4C44E]">MALINALCO 2026</span>
             </h1>
             <p className="truncate text-[11px] font-bold uppercase tracking-[0.16em] text-[#F7F4EC]/75">
-              Arias / Salazar · Transmisión Oficial en Vivo · Camper Club
+              26 Dic 2026 · 16 Competencias · {state.delegations.length} Equipos · Oro 100 · Plata 50 · Bronce 20 pts
             </p>
           </div>
         </div>
@@ -208,7 +202,7 @@ export function TvBoard({
 
       {/* Main Broadcast Stage */}
       <main className="flex-1 p-5 lg:p-7">
-        {/* SLIDE 0: MEDALLERO */}
+        {/* SLIDE 0: CLASIFICACIÓN POR PUNTOS */}
         {activeSlide === "medallero" && (
           <div className="grid gap-5 lg:grid-cols-12">
             <section className="flex min-w-0 flex-col overflow-hidden rounded-3xl border border-[#F7F4EC]/15 bg-[#005238]/75 lg:col-span-8">
@@ -216,12 +210,12 @@ export function TvBoard({
                 <div className="flex items-center gap-2.5">
                   <Trophy className="h-5 w-5 text-[#F4C44E]" />
                   <h2 className="font-display text-lg font-black uppercase tracking-wide text-white lg:text-xl">
-                    Medallero General
+                    Clasificación Oficial
                   </h2>
                 </div>
                 <span className="text-xs font-semibold text-[#F7F4EC]/80">
-                  Pruebas: {state.summary.completedDisciplines}/{state.summary.totalDisciplines} · Bolsa: $
-                  {state.summary.totalPrizePoolMxn.toLocaleString("es-MX")} MXN
+                  Pruebas: {state.summary.completedDisciplines}/{state.summary.totalDisciplines} · Total puntos:{" "}
+                  {state.summary.totalPointsAwarded.toLocaleString("es-MX")} pts
                 </span>
               </div>
 
@@ -242,7 +236,7 @@ export function TvBoard({
                         </span>
                       </div>
                       <span className="shrink-0 font-display text-xs font-black tabular-nums text-[#F4C44E]">
-                        {row.gold}O · {row.silver}P · {row.bronze}B
+                        {row.points} pts
                       </span>
                     </div>
                   ))}
@@ -253,26 +247,26 @@ export function TvBoard({
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-b border-[#F7F4EC]/15 text-xs font-bold uppercase tracking-wider text-[#F7F4EC]/75">
-                      <th className="w-16 py-2.5 pl-6 pr-2">#</th>
-                      <th className="py-2.5 px-3">Delegación</th>
-                      <th className="py-2.5 px-3 text-center">
+                      <th className="w-16 py-3 pl-6 pr-2">#</th>
+                      <th className="py-3 px-3">Equipo</th>
+                      <th className="py-3 px-3 text-center">
                         <span className="inline-flex items-center gap-1.5 text-[#F7F4EC]">
                           <MedalDot type="gold" /> Oro
                         </span>
                       </th>
-                      <th className="py-2.5 px-3 text-center">
+                      <th className="py-3 px-3 text-center">
                         <span className="inline-flex items-center gap-1.5 text-[#F7F4EC]">
                           <MedalDot type="silver" /> Plata
                         </span>
                       </th>
-                      <th className="py-2.5 px-3 text-center">
+                      <th className="py-3 px-3 text-center">
                         <span className="inline-flex items-center gap-1.5 text-[#F7F4EC]">
                           <MedalDot type="bronze" /> Bronce
                         </span>
                       </th>
-                      <th className="py-2.5 px-3 text-center">Total</th>
-                      <th className="py-2.5 pl-3 pr-6 text-right text-[#F7F4EC]">
-                        MXN
+                      <th className="py-3 px-3 text-center">Total</th>
+                      <th className="py-3 pl-3 pr-6 text-right text-[#F4C44E]">
+                        PTS
                       </th>
                     </tr>
                   </thead>
@@ -281,41 +275,41 @@ export function TvBoard({
                       <tr
                         key={row.delegation.id}
                         className={
-                          row.rank === 1 && row.totalMedals > 0
+                          row.rank === 1 && row.points > 0
                             ? "bg-[#A87917]/20"
                             : ""
                         }
                       >
-                        <td className="py-2 pl-6 pr-2 font-display text-lg font-black tabular-nums text-white">
+                        <td className="py-3 pl-6 pr-2 font-display text-xl font-black tabular-nums text-white">
                           {row.rank}
-                          {row.isTied && row.totalMedals > 0 ? "=" : ""}
+                          {row.isTied && row.points > 0 ? "=" : ""}
                         </td>
-                        <td className="py-2 px-3">
+                        <td className="py-3 px-3">
                           <div className="flex items-center gap-3">
                             <span
                               className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/40"
                               style={{ backgroundColor: row.delegation.color }}
                             />
-                            <span className="text-lg">{row.delegation.flagEmoji}</span>
-                            <span className="font-display text-base font-extrabold text-white xl:text-lg">
+                            <span className="text-xl">{row.delegation.flagEmoji}</span>
+                            <span className="font-display text-lg font-extrabold text-white xl:text-xl">
                               {row.delegation.name}
                             </span>
                           </div>
                         </td>
-                        <td className="py-2 px-3 text-center font-display text-xl font-black tabular-nums text-[#F4C44E] xl:text-2xl">
+                        <td className="py-3 px-3 text-center font-display text-2xl font-black tabular-nums text-[#F4C44E]">
                           {row.gold}
                         </td>
-                        <td className="py-2 px-3 text-center font-display text-xl font-black tabular-nums text-[#DDE3E1] xl:text-2xl">
+                        <td className="py-3 px-3 text-center font-display text-2xl font-black tabular-nums text-[#DDE3E1]">
                           {row.silver}
                         </td>
-                        <td className="py-2 px-3 text-center font-display text-xl font-black tabular-nums text-[#E5986E] xl:text-2xl">
+                        <td className="py-3 px-3 text-center font-display text-2xl font-black tabular-nums text-[#E5986E]">
                           {row.bronze}
                         </td>
-                        <td className="py-2 px-3 text-center font-display text-lg font-bold tabular-nums text-white xl:text-xl">
+                        <td className="py-3 px-3 text-center font-display text-xl font-bold tabular-nums text-white">
                           {row.totalMedals}
                         </td>
-                        <td className="py-2 pl-3 pr-6 text-right font-display text-sm font-bold tabular-nums text-[#F7F4EC] xl:text-base">
-                          ${row.prizeMxn.toLocaleString("es-MX")}
+                        <td className="py-3 pl-3 pr-6 text-right font-display text-xl font-black tabular-nums text-[#F4C44E]">
+                          {row.points}
                         </td>
                       </tr>
                     ))}
@@ -341,8 +335,6 @@ export function TvBoard({
                       </p>
                     )}
                     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-bold text-[#F4C44E]">
-                      <span>{spotlight.dayLabel}</span>
-                      <span>·</span>
                       <span>{spotlight.time}</span>
                       {spotlight.location && (
                         <>
@@ -354,7 +346,7 @@ export function TvBoard({
                   </div>
                 ) : (
                   <p className="mt-3 text-sm text-[#F7F4EC]/80">
-                    ¡Todas las pruebas concluidas!
+                    ¡Todas las competencias concluidas!
                   </p>
                 )}
               </div>
@@ -407,7 +399,7 @@ export function TvBoard({
         {activeSlide === "programa" && (
           <div className="space-y-5">
             {spotlight && (
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#CE1126]/60 bg-[#CE1126]/20 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#CE1126]/60 bg-[#CE1126]/20 p-5">
                 <div className="space-y-1">
                   <span className="inline-flex items-center gap-2 rounded-full bg-[#CE1126] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white">
                     <Radio className="h-3.5 w-3.5 animate-pulse" />
@@ -419,50 +411,45 @@ export function TvBoard({
                   {spotlight.subtitle && (
                     <p className="text-sm text-[#F7F4EC]/85">{spotlight.subtitle}</p>
                   )}
-                  {spotlight.liveNote && (
-                    <p className="mt-1 inline-block rounded-lg bg-[#F4C44E] px-3 py-1 text-xs font-extrabold text-[#161B18]">
-                      Nota: {spotlight.liveNote}
-                    </p>
-                  )}
                 </div>
                 <div className="text-right">
-                  <div className="font-display text-4xl font-black tabular-nums text-[#F4C44E]">
+                  <div className="font-display text-3xl font-black tabular-nums text-[#F4C44E]">
                     {spotlight.time}
                   </div>
                   <div className="mt-1 flex items-center justify-end gap-1.5 text-sm font-bold text-[#F7F4EC]">
                     <MapPin className="h-4 w-4 text-[#F4C44E]" />
-                    {spotlight.location || "Camper Club"}
+                    {spotlight.location || "Malinalco"}
                   </div>
                 </div>
               </div>
             )}
 
-            <div className="rounded-3xl border border-[#F7F4EC]/15 bg-[#005238]/75 p-6">
-              <div className="mb-4 flex items-center justify-between">
+            <div className="rounded-3xl border border-[#F7F4EC]/15 bg-[#005238]/75 p-5">
+              <div className="mb-3 flex items-center justify-between">
                 <h3 className="flex items-center gap-2 font-display text-lg font-black uppercase tracking-wider text-white">
                   <Calendar className="h-5 w-5 text-[#F4C44E]" />
-                  Agenda Oficial en Vivo
+                  Programa Completo (10:00–19:30)
                 </h3>
                 <span className="text-xs font-semibold text-[#F7F4EC]/75">
-                  Camper Club · Malinalco
+                  Malinalco · 26 Dic 2026
                 </span>
               </div>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {state.schedule.slice(0, 12).map((ev) => (
+              <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                {state.schedule.map((ev) => (
                   <div
                     key={ev.id}
-                    className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 ${
                       ev.status === "live"
                         ? "border-[#CE1126] bg-[#CE1126]/20"
                         : ev.status === "completed"
-                        ? "border-[#F7F4EC]/10 bg-[#003B28]/45 opacity-70"
+                        ? "border-[#F7F4EC]/10 bg-[#003B28]/45 opacity-65"
                         : "border-[#F7F4EC]/15 bg-[#003B28]/80"
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-display text-xs font-black text-[#F4C44E] tabular-nums">
-                          {ev.dayLabel} · {ev.time}
+                          {ev.time}
                         </span>
                         {ev.status === "live" && (
                           <span className="rounded bg-[#CE1126] px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
@@ -478,9 +465,6 @@ export function TvBoard({
                       <p className="truncate font-display text-sm font-extrabold text-white">
                         {ev.title}
                       </p>
-                      <p className="truncate text-xs text-[#F7F4EC]/70">
-                        {ev.location}
-                      </p>
                     </div>
                   </div>
                 ))}
@@ -489,143 +473,128 @@ export function TvBoard({
           </div>
         )}
 
-        {/* SLIDE 2: CUADROS, JUECES Y EQUIPOS */}
+        {/* SLIDE 2: CUADROS, JUECES IA Y EQUIPOS */}
         {activeSlide === "cuadros" && (
           <div className="space-y-5">
-            {(state.brackets.length > 0 || clavadosRank.length > 0 || baileRank.length > 0) && (
-              <div className="grid gap-5 lg:grid-cols-2">
-                {state.brackets.slice(0, 2).map((br) => {
-                  const disc = disciplineMap.get(br.disciplineId);
-                  const latestMatches = br.matches.slice(-6);
-                  return (
-                    <div
-                      key={br.disciplineId}
-                      className="rounded-3xl border border-[#F7F4EC]/15 bg-[#005238]/75 p-5"
-                    >
-                      <h3 className="flex items-center gap-2 font-display text-base font-black uppercase tracking-wider text-white">
-                        <GitBranch className="h-4 w-4 text-[#F4C44E]" />
-                        Cuadro · {disc?.name ?? br.disciplineId}
-                      </h3>
-                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                        {latestMatches.map((m) => {
-                          const delA = m.delegationAId
-                            ? delegationMap.get(m.delegationAId)
-                            : null;
-                          const delB = m.delegationBId
-                            ? delegationMap.get(m.delegationBId)
-                            : null;
-                          return (
-                            <div
-                              key={m.id}
-                              className="rounded-xl border border-[#F7F4EC]/15 bg-[#003B28]/80 px-3 py-2 text-xs"
-                            >
-                              <div className="mb-1 flex justify-between text-[10px] font-bold uppercase text-[#F4C44E]">
-                                <span>{ROUND_SHORT[m.round]} #{m.matchNumber}</span>
-                                {m.court && <span>{m.court}</span>}
-                              </div>
-                              <div className="flex justify-between font-bold">
-                                <span
-                                  className={
-                                    m.winnerId && m.winnerId === m.delegationAId
-                                      ? "text-[#F4C44E]"
-                                      : "text-white"
-                                  }
-                                >
-                                  {delA ? `${delA.flagEmoji} ${delA.shortName}` : "TBD"}
-                                </span>
-                                <span className="font-mono text-[#F7F4EC]/75">
-                                  {m.scoreA || "-"} : {m.scoreB || "-"}
-                                </span>
-                                <span
-                                  className={
-                                    m.winnerId && m.winnerId === m.delegationBId
-                                      ? "text-[#F4C44E]"
-                                      : "text-white"
-                                  }
-                                >
-                                  {delB ? `${delB.flagEmoji} ${delB.shortName}` : "TBD"}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-
-                {[
-                  { title: "Calificaciones Abuelos · Clavados", rows: clavadosRank },
-                  { title: "Calificaciones Abuelos · Batalla de Baile", rows: baileRank },
-                ]
-                  .filter((x) => x.rows.length > 0)
-                  .map((panel) => (
-                    <div
-                      key={panel.title}
-                      className="rounded-3xl border border-[#F7F4EC]/15 bg-[#005238]/75 p-5"
-                    >
-                      <h3 className="flex items-center gap-2 font-display text-base font-black uppercase tracking-wider text-white">
-                        <Star className="h-4 w-4 text-[#F4C44E]" />
-                        {panel.title}
-                      </h3>
-                      <div className="mt-3 space-y-2">
-                        {panel.rows.slice(0, 5).map((r) => (
+            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+              {state.brackets.map((br) => {
+                const disc = disciplineMap.get(br.disciplineId);
+                return (
+                  <div
+                    key={br.disciplineId}
+                    className="rounded-2xl border border-[#F7F4EC]/15 bg-[#005238]/75 p-4"
+                  >
+                    <h3 className="flex items-center gap-2 font-display text-sm font-black uppercase tracking-wider text-white">
+                      <GitBranch className="h-4 w-4 text-[#F4C44E]" />
+                      {disc?.name ?? br.disciplineId}
+                    </h3>
+                    <div className="mt-2.5 space-y-1.5">
+                      {br.matches.slice(0, 6).map((m) => {
+                        const sideA = resolveBracketSide(
+                          m.delegationAId,
+                          state.delegations
+                        );
+                        const sideB = resolveBracketSide(
+                          m.delegationBId,
+                          state.delegations
+                        );
+                        return (
                           <div
-                            key={r.delegation.id}
-                            className="flex items-center justify-between rounded-xl border border-[#F7F4EC]/15 bg-[#003B28]/80 px-3.5 py-2 text-sm"
+                            key={m.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[#F7F4EC]/15 bg-[#003B28]/80 px-2.5 py-1.5 text-xs"
                           >
-                            <span className="font-display font-bold text-white">
-                              #{r.rank} {r.delegation.flagEmoji} {r.delegation.name}
+                            <span className="text-[10px] font-bold uppercase text-[#F4C44E]">
+                              {ROUND_SHORT[m.round]}
+                              {m.scheduledTime ? ` ${m.scheduledTime}` : ""}
                             </span>
-                            <span className="font-mono font-black text-[#F4C44E]">
-                              {r.averageTotal.toFixed(2)} pts
-                            </span>
+                            <div className="flex items-center gap-1.5 font-bold">
+                              <span
+                                className={
+                                  m.winnerId && m.winnerId === m.delegationAId
+                                    ? "text-[#F4C44E]"
+                                    : "text-white"
+                                }
+                              >
+                                {sideA ? `${sideA.flagEmoji} ${sideA.shortName}` : "TBD"}
+                              </span>
+                              <span className="font-mono text-[#F7F4EC]/70">
+                                {m.scoreA || "-"}:{m.scoreB || "-"}
+                              </span>
+                              <span
+                                className={
+                                  m.winnerId && m.winnerId === m.delegationBId
+                                    ? "text-[#F4C44E]"
+                                    : "text-white"
+                                }
+                              >
+                                {sideB ? `${sideB.flagEmoji} ${sideB.shortName}` : "TBD"}
+                              </span>
+                            </div>
                           </div>
-                        ))}
-                      </div>
+                        );
+                      })}
                     </div>
-                  ))}
-              </div>
-            )}
+                  </div>
+                );
+              })}
 
-            <div className="rounded-3xl border border-[#F7F4EC]/15 bg-[#005238]/75 p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="flex items-center gap-2 font-display text-lg font-black uppercase tracking-wider text-white">
-                  <Users className="h-5 w-5 text-[#F4C44E]" />
-                  Las {state.delegations.length} Delegaciones
+              {danceRank.length > 0 && (
+                <div className="rounded-2xl border border-[#F7F4EC]/15 bg-[#005238]/75 p-4">
+                  <h3 className="flex items-center gap-2 font-display text-sm font-black uppercase tracking-wider text-white">
+                    <Star className="h-4 w-4 text-[#F4C44E]" />
+                    Dance Battle · Jueces IA
+                  </h3>
+                  <div className="mt-2.5 space-y-1.5">
+                    {danceRank.slice(0, 5).map((r) => (
+                      <div
+                        key={r.delegation.id}
+                        className="flex items-center justify-between rounded-lg border border-[#F7F4EC]/15 bg-[#003B28]/80 px-3 py-1.5 text-xs"
+                      >
+                        <span className="font-bold text-white">
+                          #{r.rank} {r.delegation.flagEmoji} {r.delegation.name}
+                        </span>
+                        <span className="font-mono font-black text-[#F4C44E]">
+                          {r.averageTotal.toFixed(2)} pts
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-3xl border border-[#F7F4EC]/15 bg-[#005238]/75 p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <h3 className="flex items-center gap-2 font-display text-sm font-black uppercase tracking-wider text-white">
+                  <Users className="h-4 w-4 text-[#F4C44E]" />
+                  Los {state.delegations.length} Equipos ({state.summary.totalParticipants} familiares)
                 </h3>
-                <span className="text-xs font-semibold text-[#F7F4EC]/75">
-                  {state.summary.totalParticipants} familiares registrados
-                </span>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {state.standings.map((row) => (
                   <div
                     key={row.delegation.id}
-                    className="rounded-2xl border border-[#F7F4EC]/15 bg-[#003B28]/85 p-3.5"
+                    className="rounded-xl border border-[#F7F4EC]/15 bg-[#003B28]/85 p-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
+                      <span className="flex items-center gap-2 font-display text-sm font-extrabold text-white">
                         <span
-                          className="h-3 w-3 shrink-0 rounded-full"
+                          className="h-3 w-3 rounded-full"
                           style={{ backgroundColor: row.delegation.color }}
                         />
-                        <span className="text-lg">{row.delegation.flagEmoji}</span>
-                        <span className="truncate font-display text-sm font-extrabold text-white">
-                          {row.delegation.name}
-                        </span>
-                      </div>
-                      <span className="shrink-0 rounded bg-[#006847] px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">
-                        {row.memberCount}/{row.delegation.capacity}
+                        {row.delegation.flagEmoji} {row.delegation.name}
+                      </span>
+                      <span className="font-display text-xs font-black text-[#F4C44E]">
+                        {row.points} pts
                       </span>
                     </div>
-                    <div className="mt-2 flex items-center justify-between text-xs text-[#F7F4EC]/75">
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-[#F7F4EC]/75">
                       <span className="flex items-center gap-1 truncate">
                         <Crown className="h-3 w-3 text-[#F4C44E]" />
                         {row.delegation.captainName}
                       </span>
-                      <span className="shrink-0 font-mono font-bold text-[#F4C44E]">
-                        {row.gold}O · {row.silver}P · {row.bronze}B
+                      <span>
+                        {row.memberCount}/{row.delegation.capacity}
                       </span>
                     </div>
                   </div>
@@ -646,10 +615,10 @@ export function TvBoard({
               {state.participantStandings.length === 0 ? (
                 <div className="mt-6 rounded-2xl border border-[#F7F4EC]/15 bg-[#003B28]/70 p-8 text-center">
                   <p className="font-display text-lg font-extrabold text-[#F4C44E]">
-                    {state.summary.totalParticipants} atletas listos para competir
+                    {state.summary.totalParticipants} familiares listos para competir
                   </p>
                   <p className="mt-1 text-sm text-[#F7F4EC]/75">
-                    Los medallistas individuales y premios MXN aparecerán aquí conforme avancen las finales.
+                    Los medallistas individuales aparecerán aquí conforme avancen las finales.
                   </p>
                 </div>
               ) : (
@@ -689,7 +658,7 @@ export function TvBoard({
                           </span>
                         )}
                         <span className="rounded-lg bg-[#006847] px-2.5 py-1 text-white">
-                          ${p.prizeMxn.toLocaleString("es-MX")}
+                          {p.points} pts
                         </span>
                       </div>
                     </div>
@@ -757,8 +726,8 @@ export function TvBoard({
           </div>
           <div className="shrink-0 font-display text-[11px] font-bold tracking-wider text-[#F4C44E] tabular-nums">
             {state.summary.totalParticipants} FAMILIARES · {state.summary.totalDelegations} EQUIPOS ·{" "}
-            {state.summary.completedDisciplines}/{state.summary.totalDisciplines} PRUEBAS · $
-            {state.summary.totalPrizePoolMxn.toLocaleString("es-MX")} MXN
+            {state.summary.completedDisciplines}/{state.summary.totalDisciplines} PRUEBAS ·{" "}
+            {state.summary.totalPointsAwarded.toLocaleString("es-MX")} PTS
           </div>
         </div>
       </footer>

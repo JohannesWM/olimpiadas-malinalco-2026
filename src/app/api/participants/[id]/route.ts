@@ -74,7 +74,7 @@ export async function PATCH(
           if (data.delegationId !== previousDelegationId && previousDelegationId) {
             const prevDel = db.delegations.find((d) => d.id === previousDelegationId);
             if (prevDel && prevDel.captainName === previousName) {
-              prevDel.captainName = "Por sortear (Draft)";
+              prevDel.captainName = "Por nombrar";
             }
             if (target.isCaptain && data.isCaptain !== true) {
               target.isCaptain = false;
@@ -102,7 +102,7 @@ export async function PATCH(
               del.captainName = target.name;
             }
           } else if (del && (del.captainName === target.name || del.captainName === previousName)) {
-            del.captainName = "Por sortear (Draft)";
+            del.captainName = "Por nombrar";
           }
         }
       } else if (
@@ -157,7 +157,7 @@ export async function DELETE(
     if (target.isCaptain && target.delegationId) {
       const del = db.delegations.find((d) => d.id === target.delegationId);
       if (del && del.captainName === target.name) {
-        del.captainName = "Por sortear (Draft)";
+        del.captainName = "Por nombrar";
       }
     }
     return true;

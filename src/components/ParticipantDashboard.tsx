@@ -120,7 +120,7 @@ export function ParticipantDashboard({
                 }
                 className="w-full rounded-xl border border-[#DED6C5] bg-white px-3 py-2 text-sm text-[#161B18] outline-none focus:border-[#006847]"
               >
-                <option value="">Sin delegación (esperando Draft)</option>
+                <option value="">Sin equipo asignado</option>
                 {delegations.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.flagEmoji} {d.name} ({d.paliacateName})

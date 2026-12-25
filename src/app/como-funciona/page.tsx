@@ -20,7 +20,7 @@ export default async function ComoFuncionaPage() {
                 MALINALCO 2026
               </span>
               <p className="truncate text-[11px] font-medium text-[#565F59] sm:text-xs">
-                Guía Oficial · Arias / Salazar
+                Guía Oficial · 26 Dic 2026
               </p>
             </div>
           </Link>
@@ -32,7 +32,7 @@ export default async function ComoFuncionaPage() {
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               <span className="sm:hidden">Volver</span>
-              <span className="hidden sm:inline">Medallero en vivo</span>
+              <span className="hidden sm:inline">Clasificación en vivo</span>
             </Link>
             <Link
               href="/tv"
@@ -59,13 +59,13 @@ export default async function ComoFuncionaPage() {
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6">
         <div className="rounded-2xl border border-[#DED6C5] bg-white p-6 shadow-xs sm:p-8">
           <p className="font-display text-xs font-extrabold uppercase tracking-[0.2em] text-[#CE1126]">
-            Manual del Participante · 25–26 Diciembre 2026
+            Manual Oficial · Malinalco · 26 Dic 2026 (10:00–19:30)
           </p>
           <h1 className="mt-1.5 font-display text-3xl font-black tracking-tight text-[#006847] sm:text-4xl">
-            ¿Cómo funcionan las I Olimpiadas Familiares?
+            ¿Cómo funcionan las Olimpiadas Familiares?
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#565F59]">
-            Todo lo que necesitas saber para sumarte a tu delegación en Camper Club, entender las reglas del Draft del viernes, consultar las 16 disciplinas y seguir las medallas y premios en tiempo real.
+            16 competencias, 8 equipos y una gran familia. Consulta el programa oficial, reglas exactas, cuadros de eliminación, combinados de Fútbol 7 vs 7 y el sistema de puntuación (Oro 100 · Plata 50 · Bronce 20 pts).
           </p>
         </div>
 
@@ -81,10 +81,10 @@ export default async function ComoFuncionaPage() {
         <Mexico68TrackRule color="crimson" />
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-7 text-center text-xs sm:flex-row sm:px-6 sm:text-left">
           <p className="font-display text-sm font-black tracking-tight">
-            ARIAS / SALAZAR · “Que gane la familia.”
+            OLIMPIADAS FAMILIARES · “Una gran familia.”
           </p>
           <p className="text-[#F7F4EC]/80">
-            Malinalco 2026 · 25–26 Diciembre · Camper Club
+            Malinalco 2026 · 26 Diciembre · 10:00–19:30
           </p>
         </div>
       </footer>

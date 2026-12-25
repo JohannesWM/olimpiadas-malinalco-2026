@@ -63,10 +63,10 @@ export function AdminDashboard({
 
   // Medal award form state
   const [selectedDiscId, setSelectedDiscId] = useState(
-    initialState.disciplines[0]?.id ?? "carrera-3km"
+    initialState.disciplines[0]?.id ?? "piedra-papel-tijera"
   );
   const [selectedDelId, setSelectedDelId] = useState(
-    initialState.delegations[0]?.id ?? "del-01"
+    initialState.delegations[0]?.id ?? "team-1"
   );
   const [selectedMedal, setSelectedMedal] = useState<MedalType>("gold");
   const [selectedPartIds, setSelectedPartIds] = useState<string[]>([]);
@@ -84,17 +84,16 @@ export function AdminDashboard({
   const [newDelFlag, setNewDelFlag] = useState("🇲🇽");
   const [newDelCap, setNewDelCap] = useState(5);
 
-  // Judge form state
-  const [judgeDiscId, setJudgeDiscId] = useState<"clavados" | "batalla-de-baile">(
-    "clavados"
-  );
+  // Judge form state (Dance Battle AI — 4 criterios)
+  const judgeDiscId = "dance-battle" as const;
   const [judgeDelId, setJudgeDelId] = useState(
-    initialState.delegations[0]?.id ?? "del-01"
+    initialState.delegations[0]?.id ?? "team-1"
   );
-  const [judgeName, setJudgeName] = useState("Abuela / Yaya");
-  const [score1, setScore1] = useState(9);
-  const [score2, setScore2] = useState(9);
-  const [score3, setScore3] = useState(9);
+  const [judgeName, setJudgeName] = useState("Juez IA");
+  const [ritmo, setRitmo] = useState(9);
+  const [creatividad, setCreatividad] = useState(9);
+  const [tecnica, setTecnica] = useState(9);
+  const [espectaculo, setEspectaculo] = useState(9);
 
   // Announcement & Admin creation state
   const [annTitle, setAnnTitle] = useState("");
@@ -376,7 +375,8 @@ export function AdminDashboard({
 
   async function handleGenerateBracket(
     disciplineId: string,
-    delegationIds: string[]
+    delegationIds: string[],
+    useOfficialPreset: boolean = false
   ) {
     if (busyAction) return;
     setBusyAction("bracket");
@@ -384,12 +384,21 @@ export function AdminDashboard({
       const res = await fetch("/api/admin/brackets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ disciplineId, delegationIds, shuffle: true }),
+        body: JSON.stringify({
+          disciplineId,
+          delegationIds: useOfficialPreset ? undefined : delegationIds,
+          shuffle: !useOfficialPreset,
+          useOfficialPreset,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return fail(data.error || "No se pudo generar el cuadro.");
       await refreshState();
-      notify(`Cuadro sorteado para ${delegationIds.length} equipos.`);
+      notify(
+        useOfficialPreset
+          ? "Cuadro oficial del PDF restaurado."
+          : `Cuadro sorteado para ${delegationIds.length} equipos.`
+      );
     } finally {
       setBusyAction(null);
     }
@@ -485,14 +494,15 @@ export function AdminDashboard({
           disciplineId: judgeDiscId,
           delegationId: judgeDelId,
           judgeName,
-          creatividad: Number(score1),
-          secondCriterion: Number(score2),
-          thirdCriterion: Number(score3),
+          ritmo: Number(ritmo),
+          creatividad: Number(creatividad),
+          tecnica: Number(tecnica),
+          espectaculo: Number(espectaculo),
         }),
       });
       if (!res.ok) return fail("No se pudo guardar la calificación.");
       await refreshState();
-      notify("Calificación de juez registrada.");
+      notify("Calificación IA registrada.");
     } finally {
       setBusyAction(null);
     }
@@ -687,7 +697,7 @@ export function AdminDashboard({
     { id: "delegations", label: "Delegaciones", icon: <Flag className="h-4 w-4" /> },
     { id: "participants", label: "Participantes", icon: <Users className="h-4 w-4" /> },
     { id: "brackets", label: "Cuadros", icon: <GitBranch className="h-4 w-4" /> },
-    { id: "judges", label: "Jueces Abuelos", icon: <Star className="h-4 w-4" /> },
+    { id: "judges", label: "Dance Battle IA", icon: <Star className="h-4 w-4" /> },
     { id: "announcements", label: "Avisos y Admins", icon: <Bell className="h-4 w-4" /> },
   ];
 
@@ -766,13 +776,13 @@ export function AdminDashboard({
           <div className="grid gap-6 lg:grid-cols-12">
             <form
               onSubmit={handleAwardMedal}
-              className="lg:col-span-5 space-y-4 rounded-2xl border border-[#E8DFD1] bg-white p-5 shadow-xs"
+              className="lg:col-span-5 space-y-4 rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs"
             >
-              <h2 className="font-display text-lg font-extrabold text-stone-900">
+              <h2 className="font-display text-lg font-extrabold text-[#161B18]">
                 Otorgar Medalla
               </h2>
-              <p className="text-xs text-stone-500">
-                El medallero oficial y la bolsa MXN se actualizan al instante. Para empates en podio, registra ambas delegaciones con la misma medalla.
+              <p className="text-xs text-[#565F59]">
+                La tabla oficial por puntos se actualiza al instante (Oro 100 pts · Plata 50 pts · Bronce 20 pts). Para empates en podio, registra ambos equipos con la misma medalla.
               </p>
 
               <div>
@@ -819,9 +829,9 @@ export function AdminDashboard({
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: "gold", label: "🥇 Oro ($100)" },
-                      { id: "silver", label: "🥈 Plata ($50)" },
-                      { id: "bronze", label: "🥉 Bronce ($20)" },
+                      { id: "gold", label: "Oro (100 pts)" },
+                      { id: "silver", label: "Plata (50 pts)" },
+                      { id: "bronze", label: "Bronce (20 pts)" },
                     ] as const
                   ).map((m) => (
                     <button
@@ -842,8 +852,8 @@ export function AdminDashboard({
 
               {delParticipants.length > 0 && (
                 <div>
-                  <label className="mb-1.5 block text-xs font-bold uppercase text-stone-500">
-                    Participantes que compitieron (opcional, para MXN individual)
+                  <label className="mb-1.5 block text-xs font-bold uppercase text-[#565F59]">
+                    Participantes que compitieron (opcional, para ranking individual)
                   </label>
                   <div className="flex flex-wrap gap-1.5">
                     {delParticipants.map((p) => {
@@ -925,7 +935,7 @@ export function AdminDashboard({
                           <p className="text-xs text-[#565F59]">
                             {award.participantNames.length > 0
                               ? `Atletas: ${award.participantNames.join(", ")}`
-                              : "Premio por tamaño base de prueba"}
+                              : "Resultado oficial de equipo"}
                             {award.scoreLabel ? ` · ${award.scoreLabel}` : ""}
                           </p>
                         </div>
@@ -950,9 +960,9 @@ export function AdminDashboard({
           <div className="space-y-5">
             <form
               onSubmit={handleUpdateHeadline}
-              className="rounded-2xl border border-[#E8DFD1] bg-white p-5 shadow-xs"
+              className="rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs"
             >
-              <label className="mb-1.5 block font-display text-sm font-extrabold text-stone-900">
+              <label className="mb-1.5 block font-display text-sm font-extrabold text-[#161B18]">
                 Mensaje principal en vivo (Hero Banner)
               </label>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -994,7 +1004,7 @@ export function AdminDashboard({
                               void handleScheduleField(item.id, { time: val });
                             }
                           }}
-                          className="w-20 rounded-lg border border-[#DED6C5] bg-white px-2 py-0.5 text-center font-mono text-xs font-bold text-[#CE1126]"
+                          className="w-28 rounded-lg border border-[#DED6C5] bg-white px-2 py-0.5 text-center font-mono text-xs font-bold text-[#CE1126]"
                         />
                         <span className="font-display font-bold text-[#161B18]">
                           {item.title}
@@ -1203,46 +1213,30 @@ export function AdminDashboard({
           />
         )}
 
-        {/* TAB 6: ABUELOS JUDGES */}
+        {/* TAB 6: DANCE BATTLE IA */}
         {tab === "judges" && (
           <div className="grid gap-6 lg:grid-cols-12">
             <form
               onSubmit={handleAddJudgeScore}
-              className="lg:col-span-5 space-y-4 rounded-2xl border border-[#E8DFD1] bg-white p-5 shadow-xs"
+              className="lg:col-span-5 space-y-4 rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs"
             >
-              <h2 className="font-display text-lg font-extrabold text-stone-900">
-                Calificaciones de los Abuelos (1–10)
-              </h2>
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    { id: "clavados", label: "Clavados" },
-                    { id: "batalla-de-baile", label: "Batalla de baile" },
-                  ] as const
-                ).map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setJudgeDiscId(d.id)}
-                    className={`rounded-xl border py-2 text-xs font-bold ${
-                      judgeDiscId === d.id
-                        ? "border-[#1B4D7E] bg-[#1B4D7E] text-white"
-                        : "border-stone-200 bg-[#FAF6EF] text-stone-700"
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
+              <div>
+                <h2 className="font-display text-lg font-extrabold text-[#161B18]">
+                  Dance Battle · Jueces IA (1–10)
+                </h2>
+                <p className="mt-1 text-xs text-[#565F59]">
+                  Dos minutos por baile. La IA evalúa ritmo, creatividad, técnica y espectáculo.
+                </p>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-bold uppercase text-stone-500">
-                  Delegación
+                <label className="mb-1 block text-xs font-bold uppercase text-[#565F59]">
+                  Equipo
                 </label>
                 <select
                   value={judgeDelId}
                   onChange={(e) => setJudgeDelId(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[#DED6C5] px-3 py-2 text-sm"
                 >
                   {state.delegations.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -1253,68 +1247,83 @@ export function AdminDashboard({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-bold uppercase text-stone-500">
-                  Nombre del Juez (Abuelo / Abuela)
+                <label className="mb-1 block text-xs font-bold uppercase text-[#565F59]">
+                  Nombre del Juez IA
                 </label>
                 <input
                   type="text"
                   required
                   value={judgeName}
                   onChange={(e) => setJudgeName(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[#DED6C5] px-3 py-2 text-sm"
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-stone-600">
-                    Creatividad
+                  <label className="mb-1 block text-[11px] font-bold text-[#565F59]">
+                    Ritmo
                   </label>
                   <input
                     type="number"
                     min={1}
                     max={10}
                     step={0.5}
-                    value={score1}
-                    onChange={(e) => setScore1(Number(e.target.value))}
-                    className="w-full rounded-xl border border-stone-300 px-2.5 py-2 text-sm font-mono"
+                    value={ritmo}
+                    onChange={(e) => setRitmo(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#DED6C5] px-2.5 py-2 text-sm font-mono"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-stone-600">
-                    {judgeDiscId === "clavados" ? "Estilo" : "Coordinación"}
+                  <label className="mb-1 block text-[11px] font-bold text-[#565F59]">
+                    Creativ.
                   </label>
                   <input
                     type="number"
                     min={1}
                     max={10}
                     step={0.5}
-                    value={score2}
-                    onChange={(e) => setScore2(Number(e.target.value))}
-                    className="w-full rounded-xl border border-stone-300 px-2.5 py-2 text-sm font-mono"
+                    value={creatividad}
+                    onChange={(e) => setCreatividad(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#DED6C5] px-2.5 py-2 text-sm font-mono"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-stone-600">
-                    {judgeDiscId === "clavados" ? "Ejecución" : "Entreten."}
+                  <label className="mb-1 block text-[11px] font-bold text-[#565F59]">
+                    Técnica
                   </label>
                   <input
                     type="number"
                     min={1}
                     max={10}
                     step={0.5}
-                    value={score3}
-                    onChange={(e) => setScore3(Number(e.target.value))}
-                    className="w-full rounded-xl border border-stone-300 px-2.5 py-2 text-sm font-mono"
+                    value={tecnica}
+                    onChange={(e) => setTecnica(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#DED6C5] px-2.5 py-2 text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#565F59]">
+                    Espectác.
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    step={0.5}
+                    value={espectaculo}
+                    onChange={(e) => setEspectaculo(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#DED6C5] px-2.5 py-2 text-sm font-mono"
                   />
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-[#006847] py-2.5 font-display text-sm font-bold text-white hover:bg-[#005238]"
+                disabled={busyAction === "judge"}
+                className="w-full rounded-xl bg-[#006847] py-2.5 font-display text-sm font-bold text-white hover:bg-[#005238] disabled:opacity-60"
               >
-                Guardar Calificación
+                {busyAction === "judge" ? "Guardando..." : "Guardar Calificación"}
               </button>
             </form>
 
@@ -1322,12 +1331,10 @@ export function AdminDashboard({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-lg font-extrabold text-[#161B18]">
-                    Ranking en Vivo ·{" "}
-                    {judgeDiscId === "clavados" ? "Clavados" : "Batalla de Baile"}
+                    Ranking en Vivo · Dance Battle
                   </h2>
                   <p className="text-xs text-[#565F59]">
-                    Desempate automático por{" "}
-                    {judgeDiscId === "clavados" ? "Creatividad" : "Entretenimiento"}.
+                    Desempate automático por Espectáculo.
                   </p>
                 </div>
                 {judgeRankings.length > 0 && (
@@ -1357,24 +1364,24 @@ export function AdminDashboard({
               </div>
 
               {judgeRankings.length === 0 ? (
-                <p className="text-sm text-stone-500">
-                  Aún no hay calificaciones registradas para esta prueba.
+                <p className="text-sm text-[#565F59]">
+                  Aún no hay calificaciones registradas para Dance Battle.
                 </p>
               ) : (
                 <div className="space-y-3">
                   {judgeRankings.map((r) => (
                     <div
                       key={r.delegation.id}
-                      className="rounded-xl border border-[#E8DFD1] bg-[#FAF6EF]/60 p-3.5"
+                      className="rounded-xl border border-[#DED6C5] bg-[#F7F4EC]/70 p-3.5"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-display font-extrabold text-stone-900">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display font-extrabold text-[#161B18]">
                           #{r.rank}
                           {r.isTied ? "=" : ""} {r.delegation.flagEmoji}{" "}
                           {r.delegation.name}
                         </span>
-                        <span className="font-mono text-sm font-black text-[#D94E28]">
-                          {r.averageTotal.toFixed(2)} pts (desempate:{" "}
+                        <span className="font-mono text-sm font-black text-[#CE1126]">
+                          {r.averageTotal.toFixed(2)} pts (espectáculo:{" "}
                           {r.tiebreakerAvg.toFixed(2)})
                         </span>
                       </div>
@@ -1382,11 +1389,11 @@ export function AdminDashboard({
                         {r.scores.map((s) => (
                           <div
                             key={s.id}
-                            className="flex items-center justify-between text-xs text-stone-600"
+                            className="flex items-center justify-between text-xs text-[#565F59]"
                           >
                             <span>
-                              {s.judgeName}: {s.creatividad} / {s.secondCriterion} /{" "}
-                              {s.thirdCriterion}
+                              {s.judgeName}: {s.ritmo} / {s.creatividad} /{" "}
+                              {s.tecnica} / {s.espectaculo}
                             </span>
                             <button
                               onClick={() => handleDeleteJudgeScore(s.id)}
@@ -1408,8 +1415,8 @@ export function AdminDashboard({
         {/* TAB 7: ANNOUNCEMENTS & ADMIN ACCOUNTS */}
         {tab === "announcements" && (
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="space-y-4 rounded-2xl border border-[#E8DFD1] bg-white p-5 shadow-xs">
-              <h2 className="font-display text-lg font-extrabold text-stone-900">
+            <div className="space-y-4 rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs">
+              <h2 className="font-display text-lg font-extrabold text-[#161B18]">
                 Publicar Aviso en Vivo
               </h2>
               <form onSubmit={handleCreateAnnouncement} className="space-y-3">
