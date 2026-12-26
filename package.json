@@ -12,6 +12,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource/outfit": "^6.0.0",
+    "@fontsource/plus-jakarta-sans": "^6.0.0",
     "@neondatabase/serverless": "^1.2.2",
     "@supabase/supabase-js": "^2.49.1",
     "@vercel/blob": "^3.0.1",
