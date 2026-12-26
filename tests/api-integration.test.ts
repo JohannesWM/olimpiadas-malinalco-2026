@@ -510,4 +510,135 @@ describe("API integration flow", () => {
     );
     expect(otherDelAdminRes.status).toBe(200);
   });
+
+  it("supports admin backup diagnostics, manual snapshots, snapshot rollback, and public JSON restore preserving admins", async () => {
+    const { GET: getBackups, POST: postBackups } = await import(
+      "@/app/api/admin/backups/route"
+    );
+    const { GET: getState } = await import("@/app/api/state/route");
+    const { POST: awardMedal } = await import("@/app/api/admin/results/route");
+    const { POST: adminLogin } = await import("@/app/api/auth/admin/route");
+
+    // 1. Unauthenticated access rejected
+    activeSessionToken = undefined;
+    expect((await getBackups()).status).toBe(401);
+
+    // Sign back in as Johannes W
+    const loginRes = await adminLogin(
+      new Request("http://localhost/api/auth/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Johannes W",
+          password: "Administrator101!@#",
+        }),
+      })
+    );
+    const loginData = await loginRes.json();
+    activeSessionToken = signSessionToken({
+      userId: loginData.user.userId,
+      name: loginData.user.name,
+      role: "admin",
+    });
+
+    // 2. Diagnostics & automatic snapshots exist from earlier mutations
+    const listRes = await getBackups();
+    expect(listRes.status).toBe(200);
+    const listData = await listRes.json();
+    expect(listData.diagnostics.isDurable).toBe(true);
+    expect(listData.snapshots.length).toBeGreaterThan(0);
+
+    // 3. Create named manual checkpoint before making a test change
+    const snapRes = await postBackups(
+      new Request("http://localhost/api/admin/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "snapshot", label: "Checkpoint test" }),
+      })
+    );
+    expect(snapRes.status).toBe(201);
+    const snapData = await snapRes.json();
+    expect(snapData.snapshot.label).toBe("Checkpoint test");
+
+    const beforeState = await (await getState()).json();
+    const beforeMedalCount = beforeState.medalAwards.length;
+
+    // 4. Add an extra medal, then restore from snapshot -> medal count reverts
+    await awardMedal(
+      new Request("http://localhost/api/admin/results", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          disciplineId: "slackline",
+          delegationId: "team-4",
+          medal: "bronze",
+        }),
+      })
+    );
+    expect((await (await getState()).json()).medalAwards.length).toBe(
+      beforeMedalCount + 1
+    );
+
+    const restoreSnapRes = await postBackups(
+      new Request("http://localhost/api/admin/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "restore-snapshot",
+          snapshotId: snapData.snapshot.id,
+        }),
+      })
+    );
+    expect(restoreSnapRes.status).toBe(200);
+    expect((await (await getState()).json()).medalAwards.length).toBe(
+      beforeMedalCount
+    );
+
+    // 5. Reject malformed JSON restore with 400
+    const badJsonRes = await postBackups(
+      new Request("http://localhost/api/admin/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "restore-json",
+          payload: { delegations: [] },
+        }),
+      })
+    );
+    expect(badJsonRes.status).toBe(400);
+
+    // 6. Restore from a PublicOlympicsState export (no admins field) preserves Johannes W & Luis A
+    const publicExport = await (await getState()).json();
+    expect(publicExport.admins).toBeUndefined();
+    publicExport.liveHeadline = "Headline restaurado desde JSON";
+
+    const restoreJsonRes = await postBackups(
+      new Request("http://localhost/api/admin/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "restore-json",
+          payload: publicExport,
+        }),
+      })
+    );
+    expect(restoreJsonRes.status).toBe(200);
+    const restoredState = await (await getState()).json();
+    expect(restoredState.liveHeadline).toBe("Headline restaurado desde JSON");
+
+    // Verify both admins can still log in after public JSON restore
+    for (const adminName of ["Johannes W", "Luis A"]) {
+      const checkLogin = await adminLogin(
+        new Request("http://localhost/api/auth/admin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: adminName,
+            password: "Administrator101!@#",
+          }),
+        })
+      );
+      expect(checkLogin.status).toBe(200);
+    }
+  });
 });

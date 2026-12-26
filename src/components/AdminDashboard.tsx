@@ -8,11 +8,14 @@ import {
   Bell,
   Calendar,
   Check,
+  Cloud,
+  Database,
   Download,
   Flag,
   GitBranch,
   LogOut,
   Plus,
+  RefreshCw,
   Shield,
   Star,
   Trash2,
@@ -25,11 +28,20 @@ import type {
   MedalType,
   PublicOlympicsState,
   ScheduleStatus,
+  SnapshotSummary,
+  StorageDiagnostics,
 } from "@/lib/types";
 import type { AuthUser } from "./AuthModal";
 import { MalinalcoEmblem, MedalDot, Mexico68TrackRule } from "./Mexico68Brand";
+import {
+  BackupsAdminPanel,
+  type LocalBrowserBackup,
+} from "./admin/BackupsAdminPanel";
 import { BracketAdminPanel } from "./admin/BracketAdminPanel";
 import { ParticipantsAdminPanel } from "./admin/ParticipantsAdminPanel";
+
+const LOCAL_BACKUPS_KEY = "malinalco_2026_admin_local_backups_v2";
+const MAX_LOCAL_BROWSER_BACKUPS = 8;
 
 type AdminTab =
   | "medals"
@@ -38,6 +50,7 @@ type AdminTab =
   | "participants"
   | "brackets"
   | "judges"
+  | "backups"
   | "announcements";
 
 interface AdminDashboardProps {
@@ -107,10 +120,16 @@ export function AdminDashboard({
   const [newAdminName, setNewAdminName] = useState("");
   const [newAdminPass, setNewAdminPass] = useState("");
 
+  // Backups & diagnostics state
+  const [diagnostics, setDiagnostics] = useState<StorageDiagnostics | null>(null);
+  const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
+  const [localBackups, setLocalBackups] = useState<LocalBrowserBackup[]>([]);
+  const [syncing, setSyncing] = useState(false);
+
   const notify = (msg: string) => {
     setErrorMsg(null);
     setToast(msg);
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), 3500);
   };
 
   const fail = (msg: string) => {
@@ -118,13 +137,43 @@ export function AdminDashboard({
     setErrorMsg(msg);
   };
 
-  const refreshState = useCallback(async () => {
-    const res = await fetch("/api/state", { cache: "no-store" });
-    if (res.ok) {
-      const next: PublicOlympicsState = await res.json();
-      setState(next);
+  const loadBackups = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/backups", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          diagnostics: StorageDiagnostics;
+          snapshots: SnapshotSummary[];
+        };
+        setDiagnostics(data.diagnostics);
+        setSnapshots(data.snapshots ?? []);
+      }
+    } catch {
+      // Ignore transient network errors
     }
   }, []);
+
+  const refreshState = useCallback(async () => {
+    try {
+      const res = await fetch("/api/state", { cache: "no-store" });
+      if (res.ok) {
+        const next: PublicOlympicsState = await res.json();
+        setState(next);
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, []);
+
+  const handleManualSync = useCallback(async () => {
+    setSyncing(true);
+    try {
+      await Promise.all([refreshState(), loadBackups()]);
+      notify("Datos sincronizados con la nube.");
+    } finally {
+      setSyncing(false);
+    }
+  }, [refreshState, loadBackups]);
 
   const loadAdmins = useCallback(async () => {
     const res = await fetch("/api/admin/admins", { cache: "no-store" });
@@ -134,11 +183,68 @@ export function AdminDashboard({
     }
   }, []);
 
+  // Load admins + backups + saved browser fallback copies on sign-in
   useEffect(() => {
-    if (admin) {
-      void loadAdmins();
+    if (!admin) return;
+    void loadAdmins();
+    void loadBackups();
+    try {
+      const raw = window.localStorage.getItem(LOCAL_BACKUPS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as LocalBrowserBackup[];
+        if (Array.isArray(parsed)) setLocalBackups(parsed);
+      }
+    } catch {
+      // Ignore private browsing / storage quota errors
     }
-  }, [admin, loadAdmins]);
+  }, [admin, loadAdmins, loadBackups]);
+
+  // Keep backup history fresh whenever opening the Respaldos tab
+  useEffect(() => {
+    if (admin && tab === "backups") {
+      void loadBackups();
+    }
+  }, [admin, tab, loadBackups]);
+
+  // Keep both admins in sync if Johannes W & Luis A manage events simultaneously
+  useEffect(() => {
+    if (!admin) return;
+    const interval = setInterval(() => {
+      void refreshState();
+    }, 12000);
+    return () => clearInterval(interval);
+  }, [admin, refreshState]);
+
+  // Automatic rolling backup inside admin browser localStorage
+  useEffect(() => {
+    if (!admin) return;
+    try {
+      const raw = window.localStorage.getItem(LOCAL_BACKUPS_KEY);
+      const existing: LocalBrowserBackup[] = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(existing) && existing[0]?.savedAt === state.updatedAt) {
+        return;
+      }
+      const entry: LocalBrowserBackup = {
+        id: `local-${state.updatedAt}`,
+        savedAt: state.updatedAt,
+        medals: state.medalAwards.length,
+        brackets: state.brackets.length,
+        judgeScores: state.judgeScores.length,
+        participants: state.participants.length,
+        state,
+      };
+      const next = [
+        entry,
+        ...(Array.isArray(existing) ? existing : []).filter(
+          (item) => item.savedAt !== state.updatedAt
+        ),
+      ].slice(0, MAX_LOCAL_BROWSER_BACKUPS);
+      window.localStorage.setItem(LOCAL_BACKUPS_KEY, JSON.stringify(next));
+      setLocalBackups(next);
+    } catch {
+      // Ignore private browsing / storage quota errors
+    }
+  }, [admin, state]);
 
   async function handleAdminLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -602,6 +708,60 @@ export function AdminDashboard({
     notify("Respaldo JSON descargado.");
   }
 
+  async function handleCreateSnapshot(label: string) {
+    if (busyAction) return;
+    setBusyAction("snapshot");
+    try {
+      const res = await fetch("/api/admin/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "snapshot", label }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return fail(data.error || "No se pudo guardar el respaldo.");
+      await loadBackups();
+      notify(`Punto de guardado creado: "${label}".`);
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRestoreSnapshot(snapshotId: string, label: string) {
+    if (busyAction) return;
+    setBusyAction("restore");
+    try {
+      const res = await fetch("/api/admin/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore-snapshot", snapshotId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return fail(data.error || "No se pudo restaurar el respaldo.");
+      await Promise.all([refreshState(), loadBackups()]);
+      notify(`Estado restaurado a "${label}".`);
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRestoreJson(payload: unknown, sourceLabel: string) {
+    if (busyAction) return;
+    setBusyAction("restore");
+    try {
+      const res = await fetch("/api/admin/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore-json", payload }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return fail(data.error || "El respaldo JSON no es válido.");
+      await Promise.all([refreshState(), loadBackups()]);
+      notify(`Datos restaurados desde ${sourceLabel}.`);
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   // ---- Unauthenticated Login Screen ----
   if (!admin) {
     return (
@@ -698,6 +858,7 @@ export function AdminDashboard({
     { id: "participants", label: "Participantes", icon: <Users className="h-4 w-4" /> },
     { id: "brackets", label: "Cuadros", icon: <GitBranch className="h-4 w-4" /> },
     { id: "judges", label: "Dance Battle IA", icon: <Star className="h-4 w-4" /> },
+    { id: "backups", label: "Respaldos", icon: <Database className="h-4 w-4" /> },
     { id: "announcements", label: "Avisos y Admins", icon: <Bell className="h-4 w-4" /> },
   ];
 
@@ -718,7 +879,36 @@ export function AdminDashboard({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {diagnostics && (
+              <button
+                type="button"
+                onClick={() => setTab("backups")}
+                className={`hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                  diagnostics.isDurable
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                    : "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                }`}
+                title="Ver estado de persistencia y respaldos"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                {diagnostics.isDurable
+                  ? diagnostics.mirror
+                    ? "Nube + Espejo"
+                    : "Nube activa"
+                  : "Temporal"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleManualSync()}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DED6C5] bg-[#F7F4EC] px-2.5 py-1.5 text-xs font-bold text-[#161B18] hover:border-[#006847] disabled:opacity-60"
+              title="Sincronizar cambios con otros administradores"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+              <span className="hidden md:inline">Sincronizar</span>
+            </button>
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#DED6C5] bg-[#F7F4EC] px-3 py-1.5 text-xs font-bold text-[#161B18] hover:border-[#006847]"
@@ -1412,7 +1602,23 @@ export function AdminDashboard({
           </div>
         )}
 
-        {/* TAB 7: ANNOUNCEMENTS & ADMIN ACCOUNTS */}
+        {/* TAB 7: BACKUPS & RECOVERY */}
+        {tab === "backups" && (
+          <BackupsAdminPanel
+            state={state}
+            diagnostics={diagnostics}
+            snapshots={snapshots}
+            localBackups={localBackups}
+            busyAction={busyAction}
+            onCreateSnapshot={handleCreateSnapshot}
+            onRestoreSnapshot={handleRestoreSnapshot}
+            onRestoreJson={handleRestoreJson}
+            onExportJson={handleExportBackup}
+            onRefreshBackups={loadBackups}
+          />
+        )}
+
+        {/* TAB 8: ANNOUNCEMENTS & ADMIN ACCOUNTS */}
         {tab === "announcements" && (
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-4 rounded-2xl border border-[#DED6C5] bg-white p-5 shadow-xs">

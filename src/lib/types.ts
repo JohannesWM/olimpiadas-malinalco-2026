@@ -231,3 +231,24 @@ export interface PublicOlympicsState {
     totalPointsAwarded: number;
   };
 }
+
+export interface SnapshotSummary {
+  id: string;
+  createdAt: string;
+  label: string;
+  source: "neon" | "blob" | "local";
+  medals: number;
+  brackets: number;
+  judgeScores: number;
+  participants: number;
+}
+
+export interface StorageDiagnostics {
+  mode: "neon+blob" | "neon" | "blob" | "supabase" | "local-file" | "ephemeral-tmp";
+  isDurable: boolean;
+  primary: string;
+  mirror: string | null;
+  lastSavedAt: string;
+  snapshotCount: number;
+  lastMirrorError?: string | null;
+}
